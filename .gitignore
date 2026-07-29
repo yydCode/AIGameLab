@@ -1,0 +1,12 @@
+dist/
+node_modules/
+playwright-report/
+test-results/
+coverage/
+output/playwright/
+.playwright-cli/
+.vite/
+.eslintcache
+*.tsbuildinfo
+.env.*.local
+.DS_Store

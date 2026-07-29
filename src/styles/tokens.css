@@ -1,0 +1,23 @@
+:root {
+  color-scheme: light;
+  --color-canvas: #e8ece7;
+  --color-surface: #f7f6f1;
+  --color-surface-strong: #ffffff;
+  --color-ink: #20231e;
+  --color-ink-muted: #666c63;
+  --color-line: #c8cec6;
+  --color-line-strong: #9ea79d;
+  --color-vermilion: #a6372d;
+  --color-vermilion-dark: #7c2821;
+  --color-jade: #315f55;
+  --color-jade-soft: #d8e3dd;
+  --color-danger: #9a2c2c;
+  --shadow-lifted: 0 12px 32px rgb(24 34 29 / 14%);
+  --font-display: 'Songti SC', 'STSong', 'Noto Serif CJK SC', serif;
+  --font-ui:
+    -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  --radius-control: 6px;
+  --header-height: 72px;
+  --navigation-height: 66px;
+  --content-width: 720px;
+}

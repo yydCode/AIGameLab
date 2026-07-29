@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 600" role="img" aria-labelledby="title desc">
+  <title id="title">开谱之年的书案</title>
+  <desc id="desc">晨光照在木案上的家谱、田契、毛笔和朱印上</desc>
+  <rect width="960" height="600" fill="#243f3a" />
+  <path d="M0 0h960v116C744 94 558 116 372 91 226 71 111 91 0 112z" fill="#d7ddd2" />
+  <path d="M0 466c176-42 351-46 526-12 156 31 301 32 434-3v149H0z" fill="#172c28" />
+  <rect x="82" y="132" width="796" height="374" rx="10" fill="#6c5142" />
+  <path d="M112 161h736v316H112z" fill="#4f3d34" opacity=".45" />
+  <path d="M157 178c114-25 223-18 327 20v245c-110-30-219-36-327-10z" fill="#f2eee2" />
+  <path d="M484 198c102-38 208-44 319-17v251c-108-22-214-18-319 11z" fill="#ebe7dc" />
+  <path d="M484 198v245" stroke="#c3bbaa" stroke-width="5" />
+  <g stroke="#9b968b" stroke-width="3" opacity=".7">
+    <path d="M195 238h245M195 274h245M195 310h245M195 346h245M195 382h245" />
+    <path d="M528 240h222M528 278h222M528 316h222M528 354h222M528 392h168" />
+  </g>
+  <path d="M218 202h110" stroke="#a6372d" stroke-width="8" />
+  <rect x="683" y="345" width="84" height="76" rx="5" fill="#9e3129" />
+  <path d="M701 366h47v35h-47z" fill="none" stroke="#f4d8cd" stroke-width="4" />
+  <path d="m728 148 19 12-161 246-26 20 5-32z" fill="#1d211e" />
+  <path d="m560 426 26-20-17-11z" fill="#ddd0b8" />
+  <circle cx="806" cy="201" r="26" fill="#e1d5bf" />
+  <path d="M808 178c-8 31-7 57 4 80" stroke="#a6372d" stroke-width="5" fill="none" />
+</svg>
