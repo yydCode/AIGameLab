@@ -10,3 +10,6 @@ output/playwright/
 *.tsbuildinfo
 .env.*.local
 .DS_Store
+.godot/
+export/
+exports/

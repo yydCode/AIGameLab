@@ -1,0 +1,16 @@
+[remap]
+
+importer="dialogue_manager"
+importer_version=15
+type="Resource"
+uid="uid://bdtg5kl840ijf"
+path="res://.godot/imported/world.dialogue-598094140c324054a42b00be1d09b503.tres"
+
+[deps]
+
+source_file="res://content/dialogue/v1/world.dialogue"
+dest_files=["res://.godot/imported/world.dialogue-598094140c324054a42b00be1d09b503.tres"]
+
+[params]
+
+defaults=true
