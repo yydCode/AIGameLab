@@ -29,3 +29,7 @@ Godot*.zip
 Thumbs.db
 .idea/
 .vscode/
+
+# Local image-generation drafts
+output/imagegen/
+tmp/imagegen/

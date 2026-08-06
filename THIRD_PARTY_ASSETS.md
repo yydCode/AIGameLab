@@ -25,4 +25,14 @@
 - 官方来源：https://kenney.nl/assets/roguelike-indoors
 - 许可证：Creative Commons Zero 1.0 Universal（CC0 1.0）
 - 本地许可证：`game/assets/open_source/KENNEY_ROGUELIKE_INDOOR_LICENSE.txt`
-- 修改：未修改原始透明图集；游戏运行时仅裁切并按最近邻方式放大选定家具图块。
+- 修改：未修改原始透明图集；作为后续可交互家具和扩展场景的候选图块保留。
+
+## AI 生成办公室地图
+
+- 使用文件：`game/assets/generated/ai_startup_office_map.png`
+- 模型：`gpt-image-2`
+- 生成日期：2026-08-06
+- 用途：创业公司主场景静态底图；角色、HUD、标签、动态灯光和碰撞由 Godot 独立渲染。
+- 后处理：将接口返回图像重采样为游戏使用的 `1280x720` PNG。
+- 提示词与复现信息：`game/assets/generated/README.md`
+- 授权说明：该素材随本项目按 CC BY-NC-SA 4.0 非商业方式发布；其他用途仍需同时核对图片生成服务条款。

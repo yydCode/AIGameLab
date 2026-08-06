@@ -392,25 +392,25 @@ position = Vector2(453, 492)
 [node name="NPCs" type="Node2D" parent="."]
 
 [node name="NPC_Zhang" parent="NPCs" instance=ExtResource("3_jyhfs")]
-position = Vector2(367, 172)
+position = Vector2(390, 210)
 npc_title = "AI工程师"
-wander_range = 72.0
+wander_range = 20.0
 
 [node name="NPC_Li" parent="NPCs" instance=ExtResource("3_jyhfs")]
-position = Vector2(1071, 164)
+position = Vector2(1071, 220)
 npc_name = "李四"
 npc_title = "AI产品经理"
 sprite_frames = SubResource("SpriteFrames_tbgi4")
 move_speed = 20.0
-wander_range = 72.0
+wander_range = 20.0
 
 [node name="NPC_Wang" parent="NPCs" instance=ExtResource("3_jyhfs")]
 z_index = 1
-position = Vector2(206, 423)
+position = Vector2(340, 500)
 npc_name = "王五"
 npc_title = "AI体验设计师"
 sprite_frames = SubResource("SpriteFrames_dp3eg")
-wander_range = 72.0
+wander_range = 24.0
 
 [node name="DialogueUI" parent="." instance=ExtResource("5_tefeu")]
 
