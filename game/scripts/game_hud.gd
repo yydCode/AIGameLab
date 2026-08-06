@@ -29,7 +29,7 @@ func _ready() -> void:
 	content.add_theme_constant_override("separation", 8)
 	panel.add_child(content)
 	var heading := Label.new()
-	heading.text = "小镇进度"
+	heading.text = "团队进度"
 	heading.add_theme_font_size_override("font_size", 20)
 	heading.add_theme_color_override("font_color", Color("f4d35e"))
 	content.add_child(heading)

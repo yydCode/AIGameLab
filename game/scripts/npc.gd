@@ -44,13 +44,21 @@ var command_action_id: int = -1
 var command_target: Node2D = null
 var command_route: Array[Vector2] = []
 var command_collaborating := false
+var activity_phase := 0.0
 
 func _ready():
 	# 添加到npcs组 ⭐ 
 	add_to_group("npcs")
 
 	# 设置NPC名字
-	name_label.text = npc_name
+	name_label.text = "%s · %s" % [npc_name, npc_title]
+	name_label.offset_left = -76.0
+	name_label.offset_right = 76.0
+	name_label.offset_top = -66.0
+	name_label.offset_bottom = -42.0
+	name_label.add_theme_font_size_override("font_size", 12)
+	name_label.add_theme_color_override("font_outline_color", Color("10161d"))
+	name_label.add_theme_constant_override("outline_size", 4)
 
 	# 连接交互区域信号
 	interaction_area.body_entered.connect(_on_body_entered)
@@ -149,6 +157,9 @@ func get_npc_title() -> String:
 # ⭐ 物理更新 - 处理移动
 func _physics_process(delta: float):
 	"""物理更新 - 处理移动"""
+	activity_phase = fmod(activity_phase + delta, TAU)
+	z_index = clampi(roundi(global_position.y), 0, 1000)
+	queue_redraw()
 	# A player can remain inside an NPC's interaction area while issuing an
 	# instruction. The command must take precedence so proximity cannot freeze it.
 	if command_target != null:
@@ -208,7 +219,7 @@ func choose_new_wander_target():
 	# 在出生位置附近随机选择一个点
 	var offset = Vector2(
 		randf_range(-wander_range, wander_range),
-		randf_range(-wander_range, wander_range)
+		randf_range(0.0, wander_range * 0.55)
 	)
 	wander_target = spawn_position + offset
 	is_wandering = true
@@ -266,6 +277,20 @@ func update_animation(direction: Vector2):
 		# 静止动画
 		if animated_sprite.sprite_frames.has_animation("idle"):
 			animated_sprite.play("idle")
+
+func _draw() -> void:
+	if is_interacting or is_collaborating or command_target != null or is_wandering:
+		return
+	var accent := Color("57d3e6")
+	if "产品" in npc_title:
+		accent = Color("69d39b")
+	elif "设计" in npc_title:
+		accent = Color("d99ee8")
+	var alpha := 0.55 + sin(activity_phase * 3.5) * 0.25
+	draw_circle(Vector2(27, -25), 5.0, Color("10161dcc"))
+	draw_circle(Vector2(27, -25), 3.0, Color(accent, alpha))
+	draw_line(Vector2(-16, 39), Vector2(16, 39), Color("10161dcc"), 5.0)
+	draw_line(Vector2(-14, 39), Vector2(-14 + 28.0 * (0.55 + alpha * 0.35), 39), accent, 2.0)
 
 # ⭐ 设置交互状态
 func set_interacting(interacting: bool):

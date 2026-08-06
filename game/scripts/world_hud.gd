@@ -28,7 +28,7 @@ func _build_company_panel() -> void:
 	panel = PanelContainer.new()
 	panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	panel.position = Vector2(372, 16)
-	panel.size = Vector2(430, 278)
+	panel.size = Vector2(430, 324)
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color("17212bee")
 	style.border_color = Color("4d6b7c")

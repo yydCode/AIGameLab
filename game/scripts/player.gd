@@ -47,6 +47,7 @@ func _ready():
 		animated_sprite.play("idle")
 
 func _physics_process(_delta: float):
+	z_index = clampi(roundi(global_position.y), 0, 1000)
 	# 如果正在交互,禁用移动
 	if is_interacting:
 		velocity = Vector2.ZERO

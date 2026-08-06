@@ -335,6 +335,12 @@ shape = SubResource("RectangleShape2D_4r5pv")
 
 [node name="Camera2D" type="Camera2D" parent="."]
 zoom = Vector2(1.5, 1.5)
+limit_left = 20
+limit_top = 20
+limit_right = 1260
+limit_bottom = 700
+position_smoothing_enabled = true
+position_smoothing_speed = 8.0
 
 [node name="InteractSound" type="AudioStreamPlayer" parent="."]
 stream = ExtResource("3_dqkch")

@@ -21,11 +21,6 @@ var world_hud: CanvasLayer
 var status_update_timer: float = 0.0
 var action_update_timer: float = 0.0
 const ACTION_UPDATE_INTERVAL := 4.0
-# The middle room walls overlap around x=840. The usable corridor is the
-# gap on the right, then the route needs to rise above the long upper wall.
-const UPPER_GATE := Vector2(1080, 200)
-const LOWER_GATE := Vector2(1080, 460)
-const LOWER_APPROACH := Vector2(650, 450)
 
 func _ready():
 	print("[INFO] 主场景初始化")
@@ -144,12 +139,12 @@ func _on_npc_action_received(action: Dictionary):
 		actor.start_go_to_npc(action, target, _route_between(actor.global_position, target.global_position))
 
 func _route_between(origin: Vector2, destination: Vector2) -> Array[Vector2]:
-	if origin.y > 300.0 and destination.y < 300.0:
-		# Move below the long middle wall before crossing right. A diagonal from
-		# the lower-left spawn point clips the collider's lower edge.
-		return [LOWER_APPROACH, LOWER_GATE, UPPER_GATE]
-	if origin.y < 300.0 and destination.y > 300.0:
-		return [UPPER_GATE, LOWER_GATE]
+	# Cross-zone travel uses the open central aisle. The final approach to the
+	# design station comes from below, keeping actors clear of its long desk.
+	if origin.y < 320.0 and destination.y > 320.0:
+		return [Vector2(640, 330), Vector2(400, 480)]
+	if origin.y > 320.0 and destination.y < 320.0:
+		return [Vector2(400, 480), Vector2(640, 330)]
 	return []
 
 func _on_npc_action_completed(action_id: int):

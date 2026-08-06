@@ -17,3 +17,12 @@
 - `game/assets/audio/`：背景音乐、交互和脚步音效
 
 来源项目：Datawhale《Hello-Agents》V1.0.3，`code/chapter15/Helloagents-AI-Town`。
+
+## Kenney Roguelike Indoor Pack
+
+- 使用文件：`game/assets/open_source/kenney_roguelike_indoor.png`
+- 作者：Kenney Vleugels / Kenney
+- 官方来源：https://kenney.nl/assets/roguelike-indoors
+- 许可证：Creative Commons Zero 1.0 Universal（CC0 1.0）
+- 本地许可证：`game/assets/open_source/KENNEY_ROGUELIKE_INDOOR_LICENSE.txt`
+- 修改：未修改原始透明图集；游戏运行时仅裁切并按最近邻方式放大选定家具图块。
