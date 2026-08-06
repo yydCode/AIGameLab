@@ -1,0 +1,299 @@
+from pathlib import Path
+
+from npc_runtime import parse_decision
+from simulation_engine import WorldSimulation
+
+
+SCENARIO = Path(__file__).with_name("scenarios") / "startup_team_v1.json"
+
+
+def test_research_strategy_runs_to_delayed_customer_feedback(tmp_path):
+    simulation = WorldSimulation(SCENARIO, tmp_path / "world.db")
+    state = simulation.record_dialogue(
+        "player", "李四", "我们先做用户调研，再开始开发吧", "可以，我先组织访谈并整理需求。"
+    )
+    assert state["active_strategy"] == "research_first"
+    assert state["active_tasks"][0]["kind"] == "user-research"
+
+    for _ in range(7):
+        state = simulation.advance_day("player")
+
+    assert state["day"] == 8
+    assert state["company"]["product_stage"] == "prototype"
+    assert state["company"]["cash"] < 300000
+    assert any(task["kind"] == "validated-prototype" for task in state["tasks"])
+    feedback = next(
+        event for event in simulation.get_events("player", 100)
+        if event["event_type"] == "customer_feedback_received"
+    )
+    assert feedback["cause_event_ids"]
+
+
+def test_rejected_strategy_does_not_create_a_task(tmp_path):
+    simulation = WorldSimulation(SCENARIO, tmp_path / "world.db")
+    state = simulation.record_dialogue(
+        "player", "李四", "我们尽快上线", "我不同意，风险太大，先别这样做。"
+    )
+    assert state["active_strategy"] is None
+    assert state["tasks"] == []
+    event_types = [event["event_type"] for event in simulation.get_events("player")]
+    assert "proposal_rejected" in event_types
+
+
+def test_npc_action_callbacks_are_idempotent(tmp_path):
+    simulation = WorldSimulation(SCENARIO, tmp_path / "world.db")
+    simulation.record_npc_action_started("player", 7, "王五", "张三")
+    simulation.record_npc_action_started("player", 7, "王五", "张三")
+    simulation.record_npc_meeting_completed("player", 7, "王五", "张三")
+    simulation.record_npc_meeting_completed("player", 7, "王五", "张三")
+    events = simulation.get_events("player", 100)
+    assert sum(event["event_type"] == "npc_action_started" for event in events) == 1
+    assert sum(event["event_type"] == "npc_meeting_completed" for event in events) == 1
+    assert simulation.get_state("player")["company"]["project_progress"] == 3
+
+
+def test_existing_world_is_migrated_without_resetting_progress(tmp_path):
+    simulation = WorldSimulation(SCENARIO, tmp_path / "world.db")
+    simulation.advance_day("player")
+    state = simulation.events.get_state("player")
+    state.pop("policies")
+    state.pop("pending_policies")
+    state.pop("latest_autonomous_decision")
+    state.pop("npc_states")
+    state.pop("relationships")
+    simulation.events.save_state("player", state)
+
+    migrated = simulation.get_state("player")
+
+    assert migrated["day"] == 2
+    assert migrated["policies"] == []
+    assert migrated["pending_policies"] == []
+    assert migrated["latest_autonomous_decision"] is None
+    assert set(migrated["team_status"]) == {"张三", "李四", "王五"}
+
+
+def test_accepted_commitment_creates_one_task(tmp_path):
+    simulation = WorldSimulation(SCENARIO, tmp_path / "world.db")
+    state = simulation.record_dialogue(
+        "player", "张三", "请你帮我优化一下接口代码", "可以，我今天开始处理。"
+    )
+    assert len(state["active_tasks"]) == 1
+    assert state["active_tasks"][0]["owner"] == "张三"
+    events = simulation.get_events("player", 100)
+    assert sum(event["event_type"] == "commitment_made" for event in events) == 1
+    assert sum(event["event_type"] == "task_created" for event in events) == 1
+
+
+def test_rejected_commitment_does_not_create_task(tmp_path):
+    simulation = WorldSimulation(SCENARIO, tmp_path / "world.db")
+    state = simulation.record_dialogue(
+        "player", "王五", "请你负责这个界面设计", "不行，我现在无法接下。"
+    )
+    assert state["tasks"] == []
+    assert any(
+        event["event_type"] == "commitment_rejected"
+        for event in simulation.get_events("player", 100)
+    )
+
+
+def test_policy_vote_activates_policy_and_effect_is_once_per_day(tmp_path):
+    simulation = WorldSimulation(SCENARIO, tmp_path / "world.db")
+    state = simulation.record_dialogue(
+        "player", "张三", "以后每次上线必须代码审查", "同意，这能控制质量风险。"
+    )
+    assert len(state["pending_policies"]) == 1
+    assert state["policies"] == []
+
+    state = simulation.advance_day("player")
+    assert state["pending_policies"] == []
+    assert state["policies"][0]["id"] == "quality_gate"
+    debt_before = state["company"]["technical_debt"]
+
+    state = simulation.advance_day("player")
+    debt_after = state["company"]["technical_debt"]
+    assert debt_after == debt_before - 2
+    simulation._apply_daily_policy_effects("player", state["day"])
+    assert simulation.get_state("player")["company"]["technical_debt"] == debt_after
+    effects = [
+        event for event in simulation.get_events("player", 100)
+        if event["event_type"] == "policy_effect_applied"
+    ]
+    assert len(effects) == 1
+    assert effects[0]["cause_event_ids"]
+
+
+def test_duplicate_policy_proposal_stays_single(tmp_path):
+    simulation = WorldSimulation(SCENARIO, tmp_path / "world.db")
+    for _ in range(2):
+        state = simulation.record_dialogue(
+            "player", "李四", "我们规定每天同步一次进度", "可以，我支持。"
+        )
+    assert len(state["pending_policies"]) == 1
+    assert sum(
+        event["event_type"] == "policy_proposed"
+        for event in simulation.get_events("player", 100)
+    ) == 1
+
+
+def test_invalid_autonomous_json_and_action_do_not_mutate_world(tmp_path):
+    simulation = WorldSimulation(SCENARIO, tmp_path / "world.db")
+    before = simulation.get_state("player")
+    assert parse_decision("not json") is None
+    event = simulation.apply_autonomous_decision(
+        "player", "张三",
+        {
+            "thought_summary": "想直接改钱",
+            "chosen_action": "set_cash",
+            "target": None,
+            "arguments": {"cash": 999999},
+            "expected_outcome": "公司变有钱",
+        },
+        before["day"],
+    )
+    after = simulation.get_state("player")
+    assert event is None
+    assert after["version"] == before["version"]
+    assert after["company"] == before["company"]
+
+
+def test_valid_autonomous_work_is_causal_and_idempotent(tmp_path):
+    simulation = WorldSimulation(SCENARIO, tmp_path / "world.db")
+    simulation.record_dialogue(
+        "player", "张三", "请你帮我开发这个接口", "可以，我来做。"
+    )
+    state = simulation.advance_day("player")
+    candidate = {
+        "thought_summary": "接口任务需要继续推进",
+        "chosen_action": "work_on_task",
+        "target": None,
+        "arguments": {},
+        "expected_outcome": "完成更多开发工作",
+    }
+    event = simulation.apply_autonomous_decision("player", "张三", candidate, state["day"])
+    progress = simulation.get_state("player")["company"]["project_progress"]
+    simulation.apply_autonomous_decision("player", "张三", candidate, state["day"])
+    assert simulation.get_state("player")["company"]["project_progress"] == progress
+    work = next(
+        item for item in simulation.get_events("player", 100)
+        if item["event_type"] == "npc_focused_work"
+    )
+    assert work["cause_event_ids"] == [event["id"]]
+
+
+def test_rule_engine_can_simulate_30_days_without_llm(tmp_path):
+    simulation = WorldSimulation(SCENARIO, tmp_path / "world.db")
+    for _ in range(30):
+        state = simulation.advance_day("player")
+    assert state["day"] == 31
+    assert state["company"]["cash"] == 210000
+    assert state["company"]["status"] == "operating"
+
+
+def test_private_observations_and_beliefs_do_not_cross_npc_boundaries(tmp_path):
+    simulation = WorldSimulation(SCENARIO, tmp_path / "world.db")
+    simulation.record_dialogue(
+        "player", "张三", "我只和你讨论这次代码结构", "好，我先记录这个背景。"
+    )
+    raw = simulation.events.get_state("player")
+    assert any("玩家与张三" in item["summary"] for item in raw["npc_states"]["张三"]["observations"])
+    assert not any("玩家与张三" in item["summary"] for item in raw["npc_states"]["李四"]["observations"])
+
+    zhang_context = simulation.build_agent_context("player", "张三")
+    li_context = simulation.build_agent_context("player", "李四")
+    assert "基础质量不稳定" in zhang_context
+    assert "基础质量不稳定" not in li_context
+    public = simulation.get_state("player")
+    assert "npc_states" not in public
+    assert "relationships" not in public
+
+
+def test_commitment_updates_workload_and_is_fulfilled_by_task(tmp_path):
+    simulation = WorldSimulation(SCENARIO, tmp_path / "world.db")
+    state = simulation.record_dialogue(
+        "player", "张三", "请你帮我开发这个接口", "可以，我来完成。"
+    )
+    raw = simulation.events.get_state("player")
+    assert raw["npc_states"]["张三"]["workload"] == 18
+    assert raw["npc_states"]["李四"]["workload"] == 0
+    assert raw["npc_states"]["张三"]["commitments"][0]["status"] == "active"
+
+    simulation.advance_day("player")
+    simulation.advance_day("player")
+    raw = simulation.events.get_state("player")
+    commitment = raw["npc_states"]["张三"]["commitments"][0]
+    assert commitment["status"] == "fulfilled"
+    relation = raw["relationships"]["player|张三"]
+    assert relation["trust"] > 55
+    assert relation["respect"] > 55
+
+
+def test_collaboration_changes_only_the_participants_relationship(tmp_path):
+    simulation = WorldSimulation(SCENARIO, tmp_path / "world.db")
+    simulation.record_npc_action_started("player", 9, "张三", "王五")
+    simulation.record_npc_meeting_completed("player", 9, "张三", "王五")
+    raw = simulation.events.get_state("player")
+    assert raw["relationships"]["张三|王五"]["trust"] == 58
+    assert raw["relationships"]["张三|李四"]["trust"] == 55
+
+
+def test_low_energy_npc_cannot_choose_focused_work(tmp_path):
+    simulation = WorldSimulation(SCENARIO, tmp_path / "world.db")
+    simulation.record_dialogue(
+        "player", "张三", "请你帮我开发这个接口", "可以，我来完成。"
+    )
+    raw = simulation.events.get_state("player")
+    raw["npc_states"]["张三"]["energy"] = 10
+    simulation.events.save_state("player", raw)
+    before = simulation.get_state("player")["version"]
+    event = simulation.apply_autonomous_decision(
+        "player", "张三",
+        {
+            "thought_summary": "继续推进接口",
+            "chosen_action": "work_on_task",
+            "target": None,
+            "arguments": {},
+            "expected_outcome": "推进任务",
+            "goal_id": "stable_product",
+        },
+        1,
+    )
+    assert event is None
+    assert simulation.get_state("player")["version"] == before
+
+
+def test_fourteen_days_autonomy_is_fair_role_specific_and_causal(tmp_path):
+    simulation = WorldSimulation(SCENARIO, tmp_path / "world.db")
+    decisions = []
+    action_id = 100
+    for _ in range(14):
+        state = simulation.advance_day("player")
+        npc_name = simulation.select_npc_for_autonomy("player", state["day"])
+        candidate = simulation.rule_based_decision("player", npc_name)
+        event = simulation.apply_autonomous_decision(
+            "player", npc_name, candidate, state["day"]
+        )
+        decisions.append((npc_name, candidate["chosen_action"], candidate.get("arguments", {})))
+        if candidate["chosen_action"] == "request_meeting":
+            action_id += 1
+            simulation.record_npc_action_started(
+                "player", action_id, npc_name, candidate["target"], event["id"]
+            )
+            simulation.record_npc_meeting_completed(
+                "player", action_id, npc_name, candidate["target"]
+            )
+
+    actors = [name for name, _, _ in decisions]
+    assert all(actors.count(name) >= 4 for name in ("张三", "李四", "王五"))
+    proposed = {
+        name: arguments["policy_id"]
+        for name, action, arguments in decisions if action == "propose_policy"
+    }
+    assert proposed == {
+        "张三": "quality_gate",
+        "李四": "user_validation",
+        "王五": "sustainable_pace",
+    }
+    events = simulation.get_events("player", 200)
+    autonomous = [event for event in events if event["event_type"] == "npc_autonomous_decision"]
+    assert len(autonomous) == 14
+    assert all(event["cause_event_ids"] for event in autonomous)

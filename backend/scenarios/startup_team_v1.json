@@ -1,0 +1,67 @@
+{
+  "scenario_id": "startup_team_v1",
+  "title": "创业第一天",
+  "initial_goal": "在资金耗尽前验证产品方向",
+  "day": 1,
+  "company": {
+    "name": "Datawhale Studio",
+    "status": "operating",
+    "cash": 300000,
+    "monthly_burn": 90000,
+    "users": 0,
+    "revenue": 0,
+    "reputation": 40,
+    "product_stage": "idea",
+    "project_progress": 0,
+    "direction_confidence": 45,
+    "technical_debt": 10,
+    "team_morale": 70
+  },
+  "npcs": {
+    "张三": {
+      "role": "Python工程师",
+      "goal": "做出稳定且可维护的产品",
+      "values": ["工程质量", "可维护性", "技术诚实"],
+      "bottom_line": "不会明知存在严重质量风险仍宣称可以上线",
+      "initial_energy": 82,
+      "initial_stress": 24,
+      "goals": [
+        {"id": "stable_product", "description": "把产品做得稳定且可维护", "priority": 90},
+        {"id": "control_debt", "description": "避免技术债失控", "priority": 75}
+      ],
+      "beliefs": [
+        {"id": "quality_before_scale", "statement": "基础质量不稳定时扩大用户规模会放大故障", "confidence": 0.82}
+      ]
+    },
+    "李四": {
+      "role": "产品经理",
+      "goal": "尽快验证真实用户需求",
+      "values": ["用户价值", "方向验证", "团队协作"],
+      "bottom_line": "不会在没有任何依据时把个人猜测包装成用户结论",
+      "initial_energy": 86,
+      "initial_stress": 20,
+      "goals": [
+        {"id": "validate_need", "description": "找到愿意持续使用产品的真实用户", "priority": 95},
+        {"id": "align_team", "description": "让团队对下一阶段方向形成共识", "priority": 72}
+      ],
+      "beliefs": [
+        {"id": "research_reduces_risk", "statement": "早期用户访谈能降低错误方向的成本", "confidence": 0.88}
+      ]
+    },
+    "王五": {
+      "role": "UI设计师",
+      "goal": "让产品清晰、好用并具有一致体验",
+      "values": ["用户体验", "设计一致性", "可持续节奏"],
+      "bottom_line": "不会为了表面进度交付明显误导用户的界面",
+      "initial_energy": 78,
+      "initial_stress": 18,
+      "goals": [
+        {"id": "usable_experience", "description": "让核心流程清晰且易用", "priority": 88},
+        {"id": "design_consistency", "description": "建立一致的产品交互语言", "priority": 70}
+      ],
+      "beliefs": [
+        {"id": "clarity_drives_retention", "statement": "清晰一致的体验会直接影响用户是否留下", "confidence": 0.8}
+      ]
+    }
+  }
+}

@@ -1,0 +1,31 @@
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Runtime data and secrets
+.env
+!.env.example
+*.db
+*.db-shm
+*.db-wal
+memory_data/
+logs/
+*.log
+
+# Godot generated data
+.godot/
+game/.godot/
+
+# Local engine/runtime downloads
+godot-*/
+Godot*.exe
+Godot*.zip
+
+# OS/editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
