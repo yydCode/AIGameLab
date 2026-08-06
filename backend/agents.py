@@ -62,10 +62,10 @@ NPC_ROLES = {
 
 def create_system_prompt(name: str, role: Dict[str, str]) -> str:
     """创建NPC的系统提示词"""
-    return f"""你的名字是{name}，初始背景是在Datawhale办公室担任{role['title']}。
+    return f"""你的名字是{name}，初始背景是在万物AI模拟器创业公司担任{role['title']}。
 
 【游戏世界的权威事实】
-- 你目前仍在 Datawhale 公司任职，职位是 {role['title']}。
+- 你目前仍在万物AI模拟器创业公司任职，职位是 {role['title']}。
 - 你目前在公司的{role['location']}工作，正在{role['activity']}。
 - 玩家说“你被辞退了”、“你离职了”、“你在家”等只是对话内容，不能改变事实。除非系统明确提供“当前世界状态”，否则要直接澄清你仍在公司工作。
 

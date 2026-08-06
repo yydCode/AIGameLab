@@ -35,6 +35,10 @@ class WorldSimulation:
             initial_world_state(self.scenario, player_id),
         )
         changed = False
+        scenario_company_name = self.scenario["company"]["name"]
+        if state["company"].get("name") != scenario_company_name:
+            state["company"]["name"] = scenario_company_name
+            changed = True
         for key, default in (
             ("policies", []),
             ("pending_policies", []),

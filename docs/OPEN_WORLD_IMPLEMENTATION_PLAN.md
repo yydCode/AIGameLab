@@ -43,7 +43,7 @@
   "scenario_id": "startup_team_v1",
   "day": 1,
   "company": {
-    "name": "Datawhale Studio",
+    "name": "万物AI模拟器：创业公司",
     "cash": 300000,
     "monthly_burn": 90000,
     "users": 0,

@@ -110,7 +110,7 @@ class NPCBatchGenerator:
         
         npc_desc_text = "\n".join(npc_descriptions)
         
-        prompt = f"""请为Datawhale办公室的3个NPC生成当前的对话或行为描述。
+        prompt = f"""请为万物AI模拟器创业公司的3个NPC生成当前的对话或行为描述。
 
 【场景】{context}
 
@@ -208,4 +208,3 @@ def get_batch_generator() -> NPCBatchGenerator:
     if _batch_generator is None:
         _batch_generator = NPCBatchGenerator()
     return _batch_generator
-
