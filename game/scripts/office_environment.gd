@@ -10,7 +10,7 @@ var pulse := 0.0
 
 func _ready() -> void:
 	z_index = -20
-	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_build_boundaries_and_furniture()
 	_add_zone_label("AI 创业公司", Vector2(582, 37), 17, YELLOW)
 	_add_zone_label("AI 研发区", Vector2(72, 62), 14, CYAN)

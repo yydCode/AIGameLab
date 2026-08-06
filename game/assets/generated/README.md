@@ -1,23 +1,25 @@
 # AI Startup Office Map
 
-`ai_startup_office_map.png` was generated on 2026-08-06 with `gpt-image-2`
+`ai_startup_office_map.png` was finalized on 2026-08-06 with `gpt-image-2`
 through a user-provided OpenAI-compatible image endpoint. No API credentials are
 stored in this repository.
 
-The service returned a 1672x941 PNG. It was resampled to the game's exact
-1280x720 canvas. Godot renders all characters, labels, HUD, live indicators and
-collision separately.
+The adopted map is a style-transfer iteration based on the initial four-zone
+office layout. The generated source was reduced to 640x360 and enlarged to the
+game's exact 1280x720 canvas with nearest-neighbor sampling. This creates stable
+2x pixel blocks instead of relying on a smooth pixel-art filter. Godot renders
+all characters, labels, HUD, live indicators and collision separately.
 
-## Prompt
+## Final Prompt
 
 ```text
-Use case: stylized-concept
-Asset type: production background map for a Godot 2D game
-Primary request: Create a polished top-down pixel-art map of a small AI startup company office. This is the playable floor map, not concept art.
-Scene/backdrop: one rectangular modern office floor with four clearly separated functional zones and a broad open cross-shaped central aisle. Upper left is an AI engineering workspace with three computer desks and a compact server rack. Upper right is a product lab with three computer desks, a whiteboard, sticky-note planning board, and small plants. Lower left is a UX design studio with one long workstation, two monitors, color boards, and prototyping materials. Lower right is a glass-walled team meeting room with a large rectangular conference table, six chairs, and a wide presentation screen. Bottom center has a compact coffee bar and lounge counter.
-Style/medium: crisp handcrafted 2D pixel art, orthographic true top-down RPG interior map, modern startup office, 48-pixel tile language, clean readable silhouettes, nearest-neighbor pixel edges, cohesive professional game-ready asset.
-Composition/framing: exact 16:9 landscape canvas, entire office floor visible, outer walls inset from canvas edges, central aisle completely unobstructed, furniture placed close to room walls, enough open walkable space around every workstation. No perspective and no isometric angle.
-Lighting/mood: bright indoor office lighting, energetic but focused.
-Color palette: charcoal and steel-gray architecture with balanced cyan, green, yellow, and muted violet accents; natural wood desks; avoid a one-color blue or purple look.
-Constraints: no people, no characters, no UI, no HUD, no text, no letters, no logos, no watermark, no labels, no speech bubbles. Do not crop the outer office boundary. Do not include bedrooms, kitchens, tatami, fantasy objects, weapons, outdoor streets, or residential furniture.
+Use case: style-transfer
+Asset type: optimized candidate background map for a cozy pixel-art Godot life-simulation game
+Input image: Image 1 is the layout reference and edit target. Preserve its four-room office layout and central cross-shaped walkway.
+Primary request: Rebuild the complete image as authentic low-resolution handcrafted pixel art for a warm and healing AI startup company game. Keep the engineering room upper left, product room upper right, UX design room lower left, meeting room lower right, and coffee bar bottom center, but simplify every object into a clean readable game sprite.
+Pixel-art rules: use a strict 32x32 tile vocabulary; visibly square pixels; deliberate 1-pixel and 2-pixel clusters; hard stair-step edges; flat color ramps; at most four shades per material; compact shadows directly under objects; no sub-pixel detail; no smooth highlights; no texture noise. The result must look drawn at 640x360 and enlarged 2x with nearest-neighbor scaling.
+Healing mood: soft morning light, quiet productivity, warm desk lamps, small green plants, mugs, notebooks, cushions and a few personal desk objects. Calm, welcoming, playful and uncluttered while remaining a real AI startup office.
+Palette: a limited balanced palette of warm honey wood, sage green, muted teal, soft sky blue, pale warm gray, butter yellow, dusty coral and gentle lavender accents. Light and airy; preserve strong floor/wall contrast for gameplay readability.
+Composition: true orthographic top-down RPG map, no perspective and no isometric view. Entire rectangular office boundary visible. Broad unobstructed central paths. Furniture aligned to a visible tile grid with generous standing space in front of every desk and doorway.
+Constraints: no people, no characters, no UI, no HUD, no text, no letters, no logos, no watermark. No realistic monitor content, no photorealism, no 3D rendering, no painterly brushwork, no gradients, no anti-aliasing, no blurry pixel filter, no excessive tiny details, no fantasy items, no weapons, no bedroom furniture. Do not crop any outer wall.
 ```
