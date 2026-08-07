@@ -371,26 +371,62 @@ async def get_world_events(player_id: str = "player", limit: int = 50):
 
 @app.post("/world/advance")
 async def advance_world_day(request: dict, background_tasks: BackgroundTasks):
-    """Advance immediately, then let one NPC decide without blocking the HUD."""
+    """Advance deterministic simulation; only run autonomy when a model is available."""
     player_id = str(request.get("player_id", "player"))
     npc_mgr, _ = get_managers()
-    require_player_model(npc_mgr, player_id)
     state = await asyncio.to_thread(npc_mgr.advance_world_day, player_id)
-    background_tasks.add_task(npc_mgr.run_autonomous_day, player_id, int(state["day"]))
+    if npc_mgr.is_model_configured(player_id):
+        background_tasks.add_task(npc_mgr.run_autonomous_day, player_id, int(state["day"]))
     return state
 
 
 @app.post("/world/time/advance")
 async def advance_world_time(request: dict, background_tasks: BackgroundTasks):
-    """Advance one day period and run daily autonomy after crossing midnight."""
+    """Advance one day period; model autonomy remains an optional AI capability."""
     player_id = str(request.get("player_id", "player"))
     npc_mgr, _ = get_managers()
-    require_player_model(npc_mgr, player_id)
     before = await asyncio.to_thread(npc_mgr.get_world_state, player_id)
     state = await asyncio.to_thread(npc_mgr.advance_world_time, player_id)
-    if int(state["day"]) > int(before["day"]):
+    if int(state["day"]) > int(before["day"]) and npc_mgr.is_model_configured(player_id):
         background_tasks.add_task(npc_mgr.run_autonomous_day, player_id, int(state["day"]))
     return state
+
+
+@app.post("/world/risks/{risk_id}/resolve")
+async def resolve_world_risk(risk_id: str, request: dict):
+    """Apply one authored response to a currently visible risk."""
+    player_id = str(request.get("player_id", "player"))
+    action_id = str(request.get("action_id", ""))
+    npc_mgr, _ = get_managers()
+    try:
+        return await asyncio.to_thread(npc_mgr.resolve_world_risk, player_id, risk_id, action_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/world/period-actions/{action_id}/resolve")
+async def resolve_world_period_action(action_id: str, request: dict):
+    """Apply one deterministic action available in the current office period."""
+    player_id = str(request.get("player_id", "player"))
+    npc_mgr, _ = get_managers()
+    try:
+        return await asyncio.to_thread(npc_mgr.resolve_world_period_action, player_id, action_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/world/commitments/{commitment_id}/renegotiate")
+async def renegotiate_world_commitment(commitment_id: str, request: dict):
+    """Apply a bounded, rule-based revision to a team commitment."""
+    player_id = str(request.get("player_id", "player"))
+    change_id = str(request.get("change_id", ""))
+    npc_mgr, _ = get_managers()
+    try:
+        return await asyncio.to_thread(
+            npc_mgr.renegotiate_world_commitment, player_id, commitment_id, change_id
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 @app.get("/usage")
 async def get_token_usage(player_id: str = "player"):

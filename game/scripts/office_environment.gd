@@ -1,10 +1,10 @@
 extends Node2D
 
 const OFFICE_MAP := preload("res://assets/generated/ai_startup_office_map.png")
-const CYAN := Color("57d3e6")
-const GREEN := Color("69d39b")
-const YELLOW := Color("f4d35e")
-const VIOLET := Color("d99ee8")
+const CYAN := Color("62c2bd")
+const GREEN := Color("8dbb78")
+const YELLOW := Color("f2c66d")
+const VIOLET := Color("bb9fc9")
 
 var pulse := 0.0
 
@@ -29,7 +29,7 @@ func _draw() -> void:
 	_draw_live_equipment()
 
 func _draw_room_accents() -> void:
-	var alpha := 0.48 + sin(pulse * 1.8) * 0.08
+	var alpha := 0.28 + sin(pulse * 1.8) * 0.05
 	draw_line(Vector2(52, 35), Vector2(520, 35), Color(CYAN, alpha), 2.0)
 	draw_line(Vector2(752, 35), Vector2(1225, 35), Color(GREEN, alpha), 2.0)
 	draw_line(Vector2(52, 334), Vector2(380, 334), Color(VIOLET, alpha), 2.0)
@@ -38,12 +38,12 @@ func _draw_room_accents() -> void:
 func _draw_company_sign() -> void:
 	draw_rect(Rect2(548, 28, 184, 42), Color("101820e8"))
 	draw_rect(Rect2(548, 28, 184, 42), CYAN, false, 2.0)
-	var glow := 0.58 + sin(pulse * 2.2) * 0.18
+	var glow := 0.42 + sin(pulse * 2.2) * 0.12
 	draw_circle(Vector2(566, 49), 7.0, Color(CYAN, glow))
 	draw_circle(Vector2(566, 49), 3.0, Color("d9fbff"))
 
 func _draw_live_equipment() -> void:
-	var activity := 0.5 + sin(pulse * 4.0) * 0.35
+	var activity := 0.34 + sin(pulse * 4.0) * 0.18
 	for light_position in [Vector2(72, 79), Vector2(72, 91), Vector2(84, 79), Vector2(84, 91)]:
 		draw_circle(light_position, 2.0, Color(GREEN, activity))
 	for screen_position in [Vector2(250, 95), Vector2(360, 95), Vector2(470, 95)]:

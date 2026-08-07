@@ -40,7 +40,6 @@ func _ready():
 	add_child(token_hud)
 	settings_hud = SettingsHUD.new()
 	add_child(settings_hud)
-	_set_model_gate(true)
 	world_hud = WorldHUD.new()
 	add_child(world_hud)
 	first_day_briefing_hud = FirstDayBriefingHUD.new()
@@ -117,18 +116,18 @@ func _on_runtime_settings_received(settings: Dictionary):
 	if settings_hud and settings_hud.has_method("update_settings"):
 		settings_hud.update_settings(settings)
 	model_configured = bool(settings.get("configured", false))
-	_set_model_gate(not model_configured)
+	_set_model_availability(model_configured)
 	if first_day_briefing_hud:
 		first_day_briefing_hud.set_model_ready(model_configured)
 	if token_hud:
 		token_hud.visible = bool(settings.get("token_hud_visible", true))
 
-func _set_model_gate(required: bool) -> void:
-	if settings_hud and settings_hud.has_method("set_configuration_required"):
-		settings_hud.set_configuration_required(required)
-	var player := get_tree().get_first_node_in_group("player")
-	if player and player.has_method("set_interacting"):
-		player.set_interacting(required)
+func _set_model_availability(configured: bool) -> void:
+	if settings_hud and settings_hud.has_method("set_model_configured"):
+		settings_hud.set_model_configured(configured)
+	for dialogue_system in get_tree().get_nodes_in_group("dialogue_system"):
+		if dialogue_system.has_method("set_model_configured"):
+			dialogue_system.set_model_configured(configured)
 
 func _on_world_state_received(state: Dictionary):
 	if day_night_controller and day_night_controller.has_method("update_time"):

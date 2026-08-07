@@ -1,10 +1,10 @@
 [gd_scene load_steps=5 format=3 uid="uid://dxcvuxgvdsx7"]
 
 [ext_resource type="Script" uid="uid://cedfqqodwcl2a" path="res://scripts/npc.gd" id="1_npc"]
-[ext_resource type="Texture2D" path="res://assets/open_source/kenney_roguelike_characters/zhang.png" id="2_character"]
+[ext_resource type="Texture2D" path="res://assets/open_source/lpc_office_characters/zhang.png" id="2_character"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_body"]
-size = Vector2(37, 58)
+size = Vector2(24, 30)
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_interaction"]
 size = Vector2(65, 86)
@@ -14,10 +14,11 @@ script = ExtResource("1_npc")
 character_texture = ExtResource("2_character")
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="."]
-position = Vector2(0.5, 1)
+position = Vector2(0, 14)
 shape = SubResource("RectangleShape2D_body")
 
 [node name="AnimatedSprite2D" type="AnimatedSprite2D" parent="."]
+scale = Vector2(1.25, 1.25)
 
 [node name="InteractionArea" type="Area2D" parent="."]
 

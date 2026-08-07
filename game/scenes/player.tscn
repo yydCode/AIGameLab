@@ -1,21 +1,22 @@
 [gd_scene load_steps=6 format=3 uid="uid://dob8a2h4f6gt8"]
 
 [ext_resource type="Script" uid="uid://cr0rf00w5q53d" path="res://scripts/player.gd" id="1_player"]
-[ext_resource type="Texture2D" path="res://assets/open_source/kenney_roguelike_characters/player.png" id="2_character"]
+[ext_resource type="Texture2D" path="res://assets/open_source/lpc_office_characters/player.png" id="2_character"]
 [ext_resource type="AudioStream" path="res://assets/open_source/kenney_audio/interact.ogg" id="3_interact"]
 [ext_resource type="AudioStream" path="res://assets/open_source/kenney_audio/footstep.ogg" id="4_footstep"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_player"]
-size = Vector2(43, 68)
+size = Vector2(24, 30)
 
 [node name="Player" type="CharacterBody2D"]
 script = ExtResource("1_player")
 character_texture = ExtResource("2_character")
 
 [node name="AnimatedSprite2D" type="AnimatedSprite2D" parent="."]
+scale = Vector2(1.25, 1.25)
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="."]
-position = Vector2(-0.5, -1)
+position = Vector2(0, 14)
 shape = SubResource("RectangleShape2D_player")
 
 [node name="Camera2D" type="Camera2D" parent="."]

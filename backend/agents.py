@@ -151,6 +151,26 @@ class NPCAgentManager:
             self.save_slots.autosave_if_due()
             return state
 
+    def resolve_world_risk(self, player_id: str, risk_id: str, action_id: str) -> Dict:
+        with self._state_lock:
+            state = self.world_commands.resolve_risk(player_id, risk_id, action_id)
+            self.save_slots.autosave_if_due()
+            return state
+
+    def resolve_world_period_action(self, player_id: str, action_id: str) -> Dict:
+        with self._state_lock:
+            state = self.world_commands.resolve_period_action(player_id, action_id)
+            self.save_slots.autosave_if_due()
+            return state
+
+    def renegotiate_world_commitment(
+        self, player_id: str, commitment_id: str, change_id: str
+    ) -> Dict:
+        with self._state_lock:
+            state = self.world_commands.renegotiate_commitment(player_id, commitment_id, change_id)
+            self.save_slots.autosave_if_due()
+            return state
+
     def run_autonomous_day(self, player_id: str, day: int) -> None:
         with self._state_lock:
             self.autonomy_service.run_day(player_id, day)

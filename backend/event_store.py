@@ -197,6 +197,62 @@ class EventStore:
                 (event_id, effect_id),
             )
 
+    def update_pending_task_completion(
+        self,
+        player_id: str,
+        task_id: str,
+        *,
+        due_tick: int | None = None,
+        effects: Dict | None = None,
+        actor: str | None = None,
+    ) -> bool:
+        """Revise one pending task settlement without creating a duplicate effect."""
+        with self._connect() as connection:
+            rows = connection.execute(
+                """SELECT id, payload_json FROM scheduled_effects
+                   WHERE player_id = ? AND status = 'pending' AND event_type = 'task_completed'
+                   ORDER BY id""",
+                (player_id,),
+            ).fetchall()
+            for row in rows:
+                payload = json.loads(row["payload_json"])
+                if payload.get("task_id") != task_id:
+                    continue
+                if effects is not None:
+                    payload["effects"] = effects
+                assignments = ["payload_json = ?"]
+                values: list[object] = [json.dumps(payload, ensure_ascii=False)]
+                if due_tick is not None:
+                    assignments.append("due_tick = ?")
+                    values.append(int(due_tick))
+                if actor is not None:
+                    assignments.append("actor = ?")
+                    values.append(actor)
+                values.append(int(row["id"]))
+                connection.execute(
+                    "UPDATE scheduled_effects SET " + ", ".join(assignments) + " WHERE id = ?",
+                    values,
+                )
+                return True
+        return False
+
+    def cancel_pending_task_completion(self, player_id: str, task_id: str) -> bool:
+        with self._connect() as connection:
+            rows = connection.execute(
+                """SELECT id, payload_json FROM scheduled_effects
+                   WHERE player_id = ? AND status = 'pending' AND event_type = 'task_completed'""",
+                (player_id,),
+            ).fetchall()
+            for row in rows:
+                if json.loads(row["payload_json"]).get("task_id") != task_id:
+                    continue
+                connection.execute(
+                    "UPDATE scheduled_effects SET status = 'cancelled' WHERE id = ? AND status = 'pending'",
+                    (int(row["id"]),),
+                )
+                return True
+        return False
+
     @staticmethod
     def _decode_event(row: sqlite3.Row, connection: sqlite3.Connection) -> Dict:
         value = dict(row)

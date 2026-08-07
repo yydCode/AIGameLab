@@ -29,10 +29,16 @@ APIClient="*res://scripts/api_client.gd"
 window/size/viewport_width=1280
 window/size/viewport_height=720
 window/size/mode=3
+window/stretch/mode="canvas_items"
+window/stretch/aspect="keep"
 
 [editor_plugins]
 
 enabled=PackedStringArray("res://addons/godot_mcp/plugin.cfg")
+
+[gui]
+
+theme/custom_font="res://assets/fonts/fusion_pixel_12px/fusion-pixel-12px-proportional-zh_hans.ttf"
 
 [input]
 

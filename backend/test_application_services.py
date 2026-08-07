@@ -210,7 +210,7 @@ class FakeCommandWorld:
         return {"day": 2}
 
 
-def test_world_commands_gate_time_before_mutating_world():
+def test_world_commands_advance_deterministic_time_without_model_gate():
     gate = FakeGate()
     world = FakeCommandWorld()
     service = WorldCommandService(
@@ -221,5 +221,5 @@ def test_world_commands_gate_time_before_mutating_world():
 
     assert service.advance_time("player") == {"time_slot": "afternoon"}
     assert service.advance_day("player") == {"day": 2}
-    assert gate.required_for == ["player", "player"]
+    assert gate.required_for == []
     assert world.advanced == [("time", "player"), ("day", "player")]

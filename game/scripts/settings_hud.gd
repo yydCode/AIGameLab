@@ -1,5 +1,7 @@
 extends CanvasLayer
 
+const VisualTheme = preload("res://scripts/visual_theme.gd")
+
 var api_client: Node
 var settings_button: Button
 var gate_overlay: ColorRect
@@ -14,19 +16,24 @@ var base_url_input: LineEdit
 var api_key_input: LineEdit
 var save_button: Button
 var syncing := false
-var configuration_required := true
+var model_configured := false
+var screen_root: Control
 
 func _ready() -> void:
 	layer = 12
+	screen_root = VisualTheme.make_screen_root(self)
 	settings_button = Button.new()
 	settings_button.text = "⚙"
 	settings_button.tooltip_text = "设置"
 	settings_button.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	settings_button.position = Vector2(-58, 208)
-	settings_button.size = Vector2(42, 38)
+	settings_button.offset_left = -58
+	settings_button.offset_top = 208
+	settings_button.offset_right = -16
+	settings_button.offset_bottom = 246
 	settings_button.add_theme_font_size_override("font_size", 22)
+	VisualTheme.apply_button(settings_button, VisualTheme.TEAL)
 	settings_button.pressed.connect(_toggle_modal)
-	add_child(settings_button)
+	screen_root.add_child(settings_button)
 	_build_modal()
 
 func set_api_client(client: Node) -> void:
@@ -38,27 +45,20 @@ func _build_modal() -> void:
 	gate_overlay.color = Color(0.025, 0.035, 0.045, 0.88)
 	gate_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
 	gate_overlay.visible = false
-	add_child(gate_overlay)
+	screen_root.add_child(gate_overlay)
 
 	modal = PanelContainer.new()
 	modal.set_anchors_preset(Control.PRESET_CENTER)
-	modal.position = Vector2(-235, -245)
-	modal.size = Vector2(470, 490)
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color("17212bfa")
-	style.border_color = Color("5f879e")
-	style.set_border_width_all(1)
-	style.corner_radius_top_left = 6
-	style.corner_radius_top_right = 6
-	style.corner_radius_bottom_left = 6
-	style.corner_radius_bottom_right = 6
+	modal.position = Vector2(-260, -325)
+	modal.size = Vector2(520, 650)
+	var style := VisualTheme.panel_style(true)
 	style.content_margin_left = 22
 	style.content_margin_right = 22
 	style.content_margin_top = 18
 	style.content_margin_bottom = 18
 	modal.add_theme_stylebox_override("panel", style)
 	modal.visible = false
-	add_child(modal)
+	screen_root.add_child(modal)
 
 	var content := VBoxContainer.new()
 	content.add_theme_constant_override("separation", 15)
@@ -75,10 +75,11 @@ func _build_modal() -> void:
 	close_button.text = "×"
 	close_button.tooltip_text = "关闭"
 	close_button.add_theme_font_size_override("font_size", 22)
+	VisualTheme.apply_button(close_button, VisualTheme.DANGER)
 	close_button.pressed.connect(_close_modal)
 	header.add_child(close_button)
 	configuration_notice = Label.new()
-	configuration_notice.text = "需要连接大模型后才能开始游戏"
+	configuration_notice.text = "配置模型可开启 AI 对话、协作和自主行动；基础模拟可直接游玩。"
 	configuration_notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	configuration_notice.add_theme_color_override("font_color", Color("ffcb77"))
 	configuration_notice.add_theme_font_size_override("font_size", 15)
@@ -109,6 +110,7 @@ func _build_modal() -> void:
 	save_button = Button.new()
 	save_button.text = "保存设置"
 	save_button.custom_minimum_size = Vector2(0, 38)
+	VisualTheme.apply_button(save_button, VisualTheme.ACCENT)
 	save_button.pressed.connect(_save)
 	content.add_child(save_button)
 
@@ -121,6 +123,7 @@ func _make_toggle(parent: VBoxContainer, text: String) -> CheckButton:
 	label.add_theme_font_size_override("font_size", 16)
 	row.add_child(label)
 	var toggle := CheckButton.new()
+	VisualTheme.apply_button(toggle, VisualTheme.TEAL)
 	row.add_child(toggle)
 	return toggle
 
@@ -133,6 +136,7 @@ func _make_option_row(parent: VBoxContainer, text: String, option: OptionButton)
 	label.add_theme_font_size_override("font_size", 16)
 	row.add_child(label)
 	option.custom_minimum_size = Vector2(186, 32)
+	VisualTheme.apply_button(option, VisualTheme.VIOLET)
 	row.add_child(option)
 
 func _make_input_row(parent: VBoxContainer, text: String, placeholder: String) -> LineEdit:
@@ -147,26 +151,24 @@ func _make_input_row(parent: VBoxContainer, text: String, placeholder: String) -
 	input.placeholder_text = placeholder
 	input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	input.custom_minimum_size = Vector2(0, 30)
+	VisualTheme.apply_line_edit(input)
 	row.add_child(input)
 	return input
 
 func _toggle_modal() -> void:
-	modal.visible = true if configuration_required else not modal.visible
+	modal.visible = not modal.visible
 	if modal.visible and api_client:
 		api_client.get_runtime_settings()
 
 func _close_modal() -> void:
-	if not configuration_required:
-		modal.visible = false
+	modal.visible = false
 
-func set_configuration_required(required: bool) -> void:
-	configuration_required = required
-	gate_overlay.visible = required
-	configuration_notice.visible = required
-	close_button.disabled = required
-	settings_button.disabled = required
-	if required:
-		modal.visible = true
+func set_model_configured(configured: bool) -> void:
+	model_configured = configured
+	gate_overlay.visible = false
+	configuration_notice.visible = not configured
+	close_button.disabled = false
+	settings_button.disabled = false
 
 func update_settings(settings: Dictionary) -> void:
 	syncing = true
@@ -176,7 +178,7 @@ func update_settings(settings: Dictionary) -> void:
 	base_url_input.text = str(settings.get("base_url", ""))
 	api_key_input.text = ""
 	api_key_input.placeholder_text = "已配置，留空则保持不变" if settings.get("has_api_key", false) else "请输入访问密钥"
-	set_configuration_required(not bool(settings.get("configured", false)))
+	set_model_configured(bool(settings.get("configured", false)))
 	var wanted = int(settings.get("max_tokens", 256))
 	for index in response_length.item_count:
 		if response_length.get_item_id(index) == wanted:
@@ -195,5 +197,4 @@ func _save() -> void:
 		"base_url": base_url_input.text.strip_edges(),
 		"api_key": api_key_input.text.strip_edges(),
 	})
-	if not configuration_required:
-		modal.visible = false
+	modal.visible = false

@@ -31,6 +31,9 @@ var http_collaboration: HTTPRequest
 var http_world: HTTPRequest
 var http_world_events: HTTPRequest
 var http_world_advance: HTTPRequest
+var http_world_risk: HTTPRequest
+var http_world_commitment: HTTPRequest
+var http_world_period_action: HTTPRequest
 var collaboration_action_id: int = -1
 var stream_client: HTTPClient = null
 var chat_socket: WebSocketPeer = null
@@ -55,6 +58,9 @@ func _ready():
 	http_world = HTTPRequest.new()
 	http_world_events = HTTPRequest.new()
 	http_world_advance = HTTPRequest.new()
+	http_world_risk = HTTPRequest.new()
+	http_world_commitment = HTTPRequest.new()
+	http_world_period_action = HTTPRequest.new()
 	
 	add_child(http_chat)
 	add_child(http_status)
@@ -67,6 +73,9 @@ func _ready():
 	add_child(http_world)
 	add_child(http_world_events)
 	add_child(http_world_advance)
+	add_child(http_world_risk)
+	add_child(http_world_commitment)
+	add_child(http_world_period_action)
 	
 	# 连接信号
 	http_chat.request_completed.connect(_on_chat_request_completed)
@@ -80,6 +89,9 @@ func _ready():
 	http_world.request_completed.connect(_on_world_request_completed)
 	http_world_events.request_completed.connect(_on_world_events_request_completed)
 	http_world_advance.request_completed.connect(_on_world_advance_request_completed)
+	http_world_risk.request_completed.connect(_on_world_risk_request_completed)
+	http_world_commitment.request_completed.connect(_on_world_commitment_request_completed)
+	http_world_period_action.request_completed.connect(_on_world_period_action_request_completed)
 	
 	print("[INFO] API客户端初始化完成")
 
@@ -508,10 +520,49 @@ func advance_world_time() -> void:
 	) != OK:
 		world_request_failed.emit("时段推进请求未能发出")
 
+func resolve_world_risk(risk_id: String, action_id: String) -> void:
+	if http_world_risk.get_http_client_status() != HTTPClient.STATUS_DISCONNECTED:
+		return
+	var url = Config.API_BASE_URL + "/world/risks/" + risk_id.uri_encode() + "/resolve"
+	var payload = JSON.stringify({"player_id": Config.PLAYER_ID, "action_id": action_id})
+	if http_world_risk.request(url, ["Content-Type: application/json"], HTTPClient.METHOD_POST, payload) != OK:
+		world_request_failed.emit("风险处理请求未能发出")
+
+func resolve_world_period_action(action_id: String) -> void:
+	if http_world_period_action.get_http_client_status() != HTTPClient.STATUS_DISCONNECTED:
+		return
+	var url := Config.API_BASE_URL + "/world/period-actions/" + action_id.uri_encode() + "/resolve"
+	var payload := JSON.stringify({"player_id": Config.PLAYER_ID})
+	if http_world_period_action.request(url, ["Content-Type: application/json"], HTTPClient.METHOD_POST, payload) != OK:
+		world_request_failed.emit("时段行动请求未能发出")
+
+func renegotiate_world_commitment(commitment_id: String, change_id: String) -> void:
+	if http_world_commitment.get_http_client_status() != HTTPClient.STATUS_DISCONNECTED:
+		return
+	var url := Config.API_BASE_URL + "/world/commitments/" + commitment_id.uri_encode() + "/renegotiate"
+	var payload := JSON.stringify({"player_id": Config.PLAYER_ID, "change_id": change_id})
+	if http_world_commitment.request(url, ["Content-Type: application/json"], HTTPClient.METHOD_POST, payload) != OK:
+		world_request_failed.emit("承诺协商请求未能发出")
+
 func _on_world_request_completed(_result: int, response_code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
 	_emit_world_state_response(response_code, body)
 
 func _on_world_advance_request_completed(_result: int, response_code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
+	_emit_world_state_response(response_code, body)
+	if response_code == 200:
+		get_world_events()
+
+func _on_world_risk_request_completed(_result: int, response_code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
+	_emit_world_state_response(response_code, body)
+	if response_code == 200:
+		get_world_events()
+
+func _on_world_period_action_request_completed(_result: int, response_code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
+	_emit_world_state_response(response_code, body)
+	if response_code == 200:
+		get_world_events()
+
+func _on_world_commitment_request_completed(_result: int, response_code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
 	_emit_world_state_response(response_code, body)
 	if response_code == 200:
 		get_world_events()

@@ -1,6 +1,8 @@
 # 对话UI脚本
 extends CanvasLayer
 
+const VisualTheme = preload("res://scripts/visual_theme.gd")
+
 # 节点引用
 @onready var panel: Panel = $Panel
 @onready var npc_name_label: Label = $Panel/NPCName
@@ -19,12 +21,21 @@ var stream_finish_pending: bool = false
 var stream_reveal_budget: float = 0.0
 var dialogue_history: Array[Dictionary] = []
 var current_response_text: String = ""
+var model_configured := false
 const STREAM_CHARS_PER_SECOND: float = 60.0
 
 # API客户端引用
 var api_client: Node = null
 
 func _ready():
+	panel.add_theme_stylebox_override("panel", VisualTheme.panel_style(true))
+	VisualTheme.apply_heading(npc_name_label, 22)
+	npc_title_label.add_theme_color_override("font_color", VisualTheme.TEXT_MUTED)
+	dialogue_text.add_theme_color_override("default_color", VisualTheme.TEXT)
+	VisualTheme.apply_line_edit(player_input)
+	VisualTheme.apply_button(send_button, VisualTheme.TEAL)
+	VisualTheme.apply_button(close_button, VisualTheme.DANGER)
+
 	# 添加到对话系统组
 	add_to_group("dialogue_system")
 
@@ -129,6 +140,12 @@ func start_dialogue(npc_name: String):
 
 	# 显示对话框
 	show_dialogue()
+	if not model_configured:
+		dialogue_text.clear()
+		dialogue_text.append_text("[color=#ffcb77]和角色进行自然语言对话需要先配置大模型。[/color]\n请在右上角设置中填写模型名称、接口地址和访问密钥。\n\n办公室探索、风险处理和时间推进仍可直接体验。")
+		player_input.editable = false
+		send_button.disabled = true
+		return
 
 	# 聚焦输入框
 	player_input.grab_focus()
@@ -268,7 +285,19 @@ func _on_chat_error(error_message: String):
 	stream_reveal_budget = 0.0
 	current_response_text = ""
 	send_button.disabled = false
-	dialogue_text.append_text("[color=red]错误: " + error_message + "[/color]\n")
+	var message := error_message
+	if error_message.contains("配置模型") or error_message.contains("模型名称"):
+		message += " 请在右上角设置中完成模型配置后再试。"
+	dialogue_text.append_text("[color=red]错误: " + message + "[/color]\n")
+
+func set_model_configured(configured: bool) -> void:
+	model_configured = configured
+	if not visible:
+		return
+	player_input.editable = configured
+	send_button.disabled = not configured
+	if configured:
+		player_input.grab_focus()
 
 func _replace_typing_indicator(npc_name: String):
 	_render_dialogue_history()

@@ -1,37 +1,38 @@
 extends CanvasLayer
 
+const VisualTheme = preload("res://scripts/visual_theme.gd")
+
 var panel: PanelContainer
 var details: RichTextLabel
 var toast: Label
 var previous_changes: Array = []
+var screen_root: Control
+var collapse_button: Button
+var collapsed := false
 
 func _ready() -> void:
 	layer = 10
+	screen_root = VisualTheme.make_screen_root(self)
 	panel = PanelContainer.new()
-	panel.position = Vector2(16, 16)
-	panel.size = Vector2(340, 324)
-	var panel_style := StyleBoxFlat.new()
-	panel_style.bg_color = Color("17212be8")
-	panel_style.border_color = Color("4d6b7c")
-	panel_style.set_border_width_all(1)
-	panel_style.corner_radius_top_left = 6
-	panel_style.corner_radius_top_right = 6
-	panel_style.corner_radius_bottom_left = 6
-	panel_style.corner_radius_bottom_right = 6
-	panel_style.content_margin_left = 14
-	panel_style.content_margin_right = 14
-	panel_style.content_margin_top = 12
-	panel_style.content_margin_bottom = 12
+	panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	panel.offset_left = 16
+	panel.offset_top = 16
+	panel.offset_right = 346
+	panel.offset_bottom = 266
+	var panel_style := VisualTheme.panel_style()
 	panel.add_theme_stylebox_override("panel", panel_style)
-	add_child(panel)
+	screen_root.add_child(panel)
+	collapse_button = _make_toggle_button(VisualTheme.ACCENT)
+	collapse_button.position = Vector2(296, 28)
+	collapse_button.pressed.connect(_toggle_panel)
+	screen_root.add_child(collapse_button)
 
 	var content := VBoxContainer.new()
 	content.add_theme_constant_override("separation", 8)
 	panel.add_child(content)
 	var heading := Label.new()
 	heading.text = "团队进度"
-	heading.add_theme_font_size_override("font_size", 20)
-	heading.add_theme_color_override("font_color", Color("f4d35e"))
+	VisualTheme.apply_heading(heading)
 	content.add_child(heading)
 	details = RichTextLabel.new()
 	details.bbcode_enabled = true
@@ -43,14 +44,36 @@ func _ready() -> void:
 
 	toast = Label.new()
 	toast.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	toast.position = Vector2(-260, 306)
-	toast.size = Vector2(520, 38)
+	toast.offset_left = -260
+	toast.offset_top = 306
+	toast.offset_right = 260
+	toast.offset_bottom = 344
 	toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	toast.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	toast.add_theme_font_size_override("font_size", 18)
-	toast.add_theme_color_override("font_color", Color("f4d35e"))
+	VisualTheme.apply_heading(toast, 18)
 	toast.visible = false
-	add_child(toast)
+	screen_root.add_child(toast)
+
+func _make_toggle_button(color: Color) -> Button:
+	var button := Button.new()
+	button.text = "−"
+	button.tooltip_text = "收起团队进度"
+	VisualTheme.apply_hud_toggle(button, color)
+	return button
+
+func _toggle_panel() -> void:
+	collapsed = not collapsed
+	panel.visible = not collapsed
+	if collapsed:
+		collapse_button.text = "团"
+		collapse_button.tooltip_text = "展开团队进度"
+		collapse_button.position = Vector2(16, 16)
+		collapse_button.size = Vector2(42, 42)
+	else:
+		collapse_button.text = "−"
+		collapse_button.tooltip_text = "收起团队进度"
+		collapse_button.position = Vector2(296, 28)
+		collapse_button.size = Vector2(34, 30)
 
 func update_game_state(state: Dictionary) -> void:
 	if not details:

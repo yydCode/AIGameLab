@@ -48,6 +48,8 @@ var command_route: Array[Vector2] = []
 var command_collaborating := false
 var activity_phase := 0.0
 var guidance_active := false
+var facing: StringName = &"down"
+var dialogue_activity_remaining := 0.0
 
 func _ready() -> void:
 	# 添加到npcs组 ⭐ 
@@ -86,8 +88,7 @@ func _ready() -> void:
 		print("[INFO] NPC使用自定义精灵: ", npc_name)
 
 	# 播放默认动画
-	if animated_sprite.sprite_frames != null and animated_sprite.sprite_frames.has_animation("idle"):
-		animated_sprite.play("idle")
+	_play_idle_animation()
 
 	# 记录出生位置 ⭐ 
 	spawn_position = global_position
@@ -146,6 +147,8 @@ func update_dialogue(dialogue: String):
 	current_dialogue = dialogue
 	dialogue_label.text = dialogue
 	dialogue_label.visible = true
+	dialogue_activity_remaining = 1.6
+	_play_work_animation()
 
 	# 10秒后隐藏对话 (增加显示时间)
 	await get_tree().create_timer(10.0).timeout
@@ -172,6 +175,7 @@ func _update_guidance_visual() -> void:
 func _physics_process(delta: float):
 	"""物理更新 - 处理移动"""
 	activity_phase = fmod(activity_phase + delta, TAU)
+	dialogue_activity_remaining = maxf(dialogue_activity_remaining - delta, 0.0)
 	z_index = clampi(roundi(global_position.y), 0, 1000)
 	_update_guidance_visual()
 	queue_redraw()
@@ -185,13 +189,12 @@ func _physics_process(delta: float):
 	if is_interacting or is_collaborating:
 		velocity = Vector2.ZERO
 		move_and_slide()
-		# 播放idle动画
-		if animated_sprite.sprite_frames != null and animated_sprite.sprite_frames.has_animation("idle"):
-			animated_sprite.play("idle")
+		_play_work_animation()
 		return
 
 	# 如果未启用巡逻,不移动
 	if not wander_enabled:
+		_play_idle_animation()
 		return
 
 	# 更新巡逻计时器
@@ -210,9 +213,7 @@ func _physics_process(delta: float):
 			is_wandering = false
 			velocity = Vector2.ZERO
 			move_and_slide()
-			# 播放idle动画
-			if animated_sprite.sprite_frames != null and animated_sprite.sprite_frames.has_animation("idle"):
-				animated_sprite.play("idle")
+			_play_idle_animation()
 		else:
 			# 继续移动到目标
 			var direction = (wander_target - global_position).normalized()
@@ -224,9 +225,10 @@ func _physics_process(delta: float):
 		# 停止移动
 		velocity = Vector2.ZERO
 		move_and_slide()
-		# 播放idle动画
-		if animated_sprite.sprite_frames != null and animated_sprite.sprite_frames.has_animation("idle"):
-			animated_sprite.play("idle")
+		if dialogue_activity_remaining > 0.0:
+			_play_work_animation()
+		else:
+			_play_idle_animation()
 
 # ⭐ 选择新的巡逻目标
 func choose_new_wander_target():
@@ -246,66 +248,64 @@ func update_animation(direction: Vector2):
 	"""更新动画"""
 	if animated_sprite.sprite_frames == null:
 		return
-	# 王五的精灵图只提供 default 帧序列；将其作为行走动画，
-	# 并按水平方向翻转，避免行动时停在静止帧。
-	if animated_sprite.sprite_frames.has_animation("default") and not (
-		animated_sprite.sprite_frames.has_animation("walk") or
-		animated_sprite.sprite_frames.has_animation("walk_left") or
-		animated_sprite.sprite_frames.has_animation("walk_right") or
-		animated_sprite.sprite_frames.has_animation("walk_up") or
-		animated_sprite.sprite_frames.has_animation("walk_down")
-	):
-		animated_sprite.play("default")
-		if abs(direction.x) > 0.05:
-			animated_sprite.flip_h = direction.x < 0.0
-		return
-
 	if direction.length() > 0:
-		# 移动动画
 		if abs(direction.x) > abs(direction.y):
-			# 左右移动
-			if direction.x > 0:
-				if animated_sprite.sprite_frames.has_animation("walk_right"):
-					animated_sprite.play("walk_right")
-				elif animated_sprite.sprite_frames.has_animation("walk"):
-					animated_sprite.play("walk")
-					animated_sprite.flip_h = false
-			else:
-				if animated_sprite.sprite_frames.has_animation("walk_left"):
-					animated_sprite.play("walk_left")
-				elif animated_sprite.sprite_frames.has_animation("walk"):
-					animated_sprite.play("walk")
-					animated_sprite.flip_h = true
+			facing = &"right" if direction.x > 0 else &"left"
 		else:
-			# 上下移动
-			if direction.y > 0:
-				if animated_sprite.sprite_frames.has_animation("walk_down"):
-					animated_sprite.play("walk_down")
-				elif animated_sprite.sprite_frames.has_animation("walk"):
-					animated_sprite.play("walk")
-			else:
-				if animated_sprite.sprite_frames.has_animation("walk_up"):
-					animated_sprite.play("walk_up")
-				elif animated_sprite.sprite_frames.has_animation("walk"):
-					animated_sprite.play("walk")
+			facing = &"down" if direction.y > 0 else &"up"
+		_play_directional_animation(&"walk")
 	else:
-		# 静止动画
-		if animated_sprite.sprite_frames.has_animation("idle"):
-			animated_sprite.play("idle")
+		_play_idle_animation()
+
+func _play_directional_animation(prefix: StringName) -> void:
+	if animated_sprite.sprite_frames == null:
+		return
+	var animation := StringName("%s_%s" % [prefix, facing])
+	if animated_sprite.sprite_frames.has_animation(animation):
+		animated_sprite.flip_h = false
+		animated_sprite.play(animation)
+
+func _play_idle_animation() -> void:
+	_play_directional_animation(&"idle")
+
+func _play_work_animation() -> void:
+	_play_directional_animation(&"work")
 
 func _draw() -> void:
+	# Match the player shadow so all actors share the same ground contact cue.
+	draw_set_transform(Vector2(0, 39), 0.0, Vector2(1.0, 0.42))
+	draw_circle(Vector2.ZERO, 17.0, Color(0.04, 0.07, 0.06, 0.42))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	var accent := _role_accent()
+	_draw_role_marker(accent)
 	if is_interacting or is_collaborating or command_target != null or is_wandering:
 		return
-	var accent := Color("57d3e6")
-	if "产品" in npc_title:
-		accent = Color("69d39b")
-	elif "设计" in npc_title:
-		accent = Color("d99ee8")
 	var alpha := 0.55 + sin(activity_phase * 3.5) * 0.25
 	draw_circle(Vector2(27, -25), 5.0, Color("10161dcc"))
 	draw_circle(Vector2(27, -25), 3.0, Color(accent, alpha))
 	draw_line(Vector2(-16, 39), Vector2(16, 39), Color("10161dcc"), 5.0)
 	draw_line(Vector2(-14, 39), Vector2(-14 + 28.0 * (0.55 + alpha * 0.35), 39), accent, 2.0)
+
+func _role_accent() -> Color:
+	if "产品" in npc_title:
+		return Color("8dbb78")
+	if "设计" in npc_title:
+		return Color("bb9fc9")
+	return Color("62c2bd")
+
+func _draw_role_marker(accent: Color) -> void:
+	var center := Vector2(-27, -25)
+	draw_circle(center, 7.0, Color("101820e8"))
+	if "产品" in npc_title:
+		draw_rect(Rect2(center + Vector2(-3, -4), Vector2(6, 8)), accent, false, 2.0)
+		draw_line(center + Vector2(-2, -1), center + Vector2(2, -1), accent, 1.0)
+	elif "设计" in npc_title:
+		draw_circle(center + Vector2(-2, 0), 2.0, accent)
+		draw_circle(center + Vector2(2, -2), 1.5, Color("f2c66d"))
+		draw_circle(center + Vector2(2, 2), 1.5, Color("e8a15c"))
+	else:
+		draw_rect(Rect2(center + Vector2(-4, -3), Vector2(8, 6)), accent, false, 2.0)
+		draw_line(center + Vector2(-2, 0), center + Vector2(1, 0), accent, 1.0)
 
 # ⭐ 设置交互状态
 func set_interacting(interacting: bool):
@@ -327,6 +327,10 @@ func is_executing_action(action_id: int) -> bool:
 	return command_action_id == action_id and command_target != null
 
 func _process_command_movement() -> void:
+	if command_collaborating:
+		velocity = Vector2.ZERO
+		_play_work_animation()
+		return
 	var destination := command_target.global_position
 	if not command_route.is_empty():
 		destination = command_route[0]
@@ -396,8 +400,7 @@ func _collaboration_line(dialogue: Array, speaker: String) -> String:
 func set_collaborating(active: bool) -> void:
 	is_collaborating = active
 	velocity = Vector2.ZERO
-	if animated_sprite.sprite_frames != null:
-		if active and animated_sprite.sprite_frames.has_animation("default"):
-			animated_sprite.play("default")
-		elif animated_sprite.sprite_frames.has_animation("idle"):
-			animated_sprite.play("idle")
+	if active:
+		_play_work_animation()
+	else:
+		_play_idle_animation()

@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Dict, List
 
 from event_store import EventStore
+from commitment_rules import available_reassignment_owners
 from game_time import (
     TIME_SLOT_DETAILS,
     TIME_STORY_HINTS,
@@ -20,6 +21,8 @@ from intent_interpreter import (
     interpret_task_commitment,
 )
 from npc_runtime import validate_decision
+from period_actions import build_period_actions
+from risk_board import build_risk_board
 from scenario_loader import (
     build_npc_states,
     build_relationships,
@@ -51,6 +54,9 @@ class WorldSimulation:
                 changed = True
         for key, default in (
             ("time_slot", "morning"),
+            ("attention_points", 0),
+            ("current_risks", []),
+            ("current_period_actions", []),
             ("policies", []),
             ("pending_policies", []),
             ("latest_autonomous_decision", None),
@@ -72,10 +78,16 @@ class WorldSimulation:
 
     def get_state(self, player_id: str) -> Dict:
         state = self._ensure(player_id)
+        if not state.get("current_risks"):
+            self._publish_risk_board(player_id, state)
+            state = self._ensure(player_id)
+        if not state.get("current_period_actions"):
+            self._publish_period_actions(player_id, state)
+            state = self._ensure(player_id)
         return public_world_state(state, len(self.events.list_events(player_id, 200)))
 
     def get_events(self, player_id: str, limit: int = 50) -> List[Dict]:
-        self._ensure(player_id)
+        self.get_state(player_id)
         return self.events.list_events(player_id, limit)
 
     def build_agent_context(self, player_id: str, npc_name: str) -> str:
@@ -238,7 +250,12 @@ class WorldSimulation:
                 "summary": f"{owner}承诺{commitment['title']}",
                 "title": commitment["title"],
                 "commitment": {
-                    "id": commitment_id, "title": commitment["title"], "status": "active",
+                    "id": commitment_id,
+                    "title": commitment["title"],
+                    "scope": commitment["title"],
+                    "status": "active",
+                    "created_day": int(self._ensure(player_id)["day"]),
+                    "source_summary": f"玩家与{owner}达成安排",
                 },
             },
             causes=[cause_event_id],
@@ -332,6 +349,8 @@ class WorldSimulation:
         state = self._ensure(player_id)
         if state["company"]["status"] == "failed":
             return self.get_state(player_id)
+        # This command is retained as an administrative/test day skip. The playable path
+        # advances through periods and settles its open risks before crossing midnight.
         next_day = int(state["day"]) + 1
         day_event = self._commit(
             player_id, "day_advanced", "system", ["公司"],
@@ -353,12 +372,16 @@ class WorldSimulation:
             if effect["event_type"] == "task_completed":
                 self._after_task_completed(player_id, event)
         self._derive_company_status(player_id, day_event["id"])
+        self._publish_risk_board(player_id, self._ensure(player_id))
+        self._publish_period_actions(player_id, self._ensure(player_id))
         return self.get_state(player_id)
 
     def advance_time(self, player_id: str) -> Dict:
         state = self._ensure(player_id)
         if state["company"]["status"] == "failed":
             return self.get_state(player_id)
+        self._ensure_risk_board(player_id, state)
+        self._resolve_unattended_risks(player_id, self._ensure(player_id))
         next_slot, crosses_day = next_time_slot(state.get("time_slot"))
         if crosses_day:
             return self.advance_day(player_id)
@@ -379,7 +402,259 @@ class WorldSimulation:
                 "summary": summaries[next_slot],
             },
         )
+        self._publish_risk_board(player_id, self._ensure(player_id))
+        self._publish_period_actions(player_id, self._ensure(player_id))
         return self.get_state(player_id)
+
+    def resolve_risk(self, player_id: str, risk_id: str, action_id: str) -> Dict:
+        """Spend attention on one visible risk without allowing arbitrary state edits."""
+        state = self._ensure(player_id)
+        self._ensure_risk_board(player_id, state)
+        state = self._ensure(player_id)
+        risk = next((item for item in state["current_risks"] if item["id"] == risk_id), None)
+        if not risk:
+            raise ValueError("该风险已经结束或不存在")
+        if risk.get("status") != "open":
+            raise ValueError("该风险已经处理过")
+        action = next((item for item in risk.get("actions", []) if item["id"] == action_id), None)
+        if not action:
+            raise ValueError("这个处理动作不可用")
+        cost = int(action.get("cost", 1))
+        if int(state.get("attention_points", 0)) < cost:
+            raise ValueError("本时段的关注点不足")
+        source_event_id = int(risk.get("source_event_id") or 0)
+        self._commit(
+            player_id, "risk_resolved", risk["npc_name"], ["player", "团队"],
+            {
+                "risk_id": risk_id,
+                "action_id": action_id,
+                "action_label": action["label"],
+                "cost": cost,
+                "effects": action.get("effects", {}),
+                "npc_effects": action.get("npc_effects", {}),
+                "relationship_effects": action.get("relationship_effects", {}),
+                "time_slot": state["time_slot"],
+                "summary": action["summary"],
+            },
+            causes=[source_event_id] if source_event_id else [],
+            idempotency_key=f"risk-resolved:{risk_id}",
+        )
+        return self.get_state(player_id)
+
+    def resolve_period_action(self, player_id: str, action_id: str) -> Dict:
+        """Take one authored action for the current period without exposing arbitrary edits."""
+        state = self._ensure(player_id)
+        self._ensure_period_actions(player_id, state)
+        state = self._ensure(player_id)
+        action = next(
+            (item for item in state["current_period_actions"] if item["id"] == action_id), None
+        )
+        if not action:
+            raise ValueError("这个时段行动已经结束或不存在")
+        if action.get("status") != "open":
+            raise ValueError("这个时段行动已经执行过")
+        if any(item.get("status") == "resolved" for item in state["current_period_actions"]):
+            raise ValueError("每个时段只能执行一项行动")
+        source_event_id = int(action.get("source_event_id") or 0)
+        self._commit(
+            player_id,
+            "period_action_resolved",
+            "player",
+            ["player", "团队"],
+            {
+                "action_id": action_id,
+                "action_label": action["label"],
+                "time_slot": state["time_slot"],
+                "effects": action.get("effects", {}),
+                "npc_effects": action.get("npc_effects", {}),
+                "summary": action["summary"],
+            },
+            causes=[source_event_id] if source_event_id else [],
+            idempotency_key=f"period-action:{action_id}",
+        )
+        return self.get_state(player_id)
+
+    def renegotiate_commitment(
+        self, player_id: str, commitment_id: str, change_id: str
+    ) -> Dict:
+        """Apply a bounded revision to a public commitment and its pending task effect."""
+        if change_id not in {"delay_one_day", "reduce_scope", "cancel"} and not change_id.startswith("reassign:"):
+            raise ValueError("这个协商方式暂不可用")
+        state = self._ensure(player_id)
+        owner = ""
+        commitment: Dict | None = None
+        for npc_name, npc_state in state["npc_states"].items():
+            candidate = next(
+                (item for item in npc_state["commitments"] if item.get("id") == commitment_id),
+                None,
+            )
+            if candidate:
+                owner = npc_name
+                commitment = candidate
+                break
+        if not commitment:
+            raise ValueError("该承诺不存在")
+        if commitment.get("status") not in {"active", "overdue"}:
+            raise ValueError("已完成的承诺不能再协商")
+        if change_id != "cancel" and int(commitment.get("renegotiation_count", 0)) >= 2:
+            raise ValueError("这项承诺已经协商过两次，请先完成现有安排")
+        task_id = str(commitment.get("task_id", ""))
+        task = next((item for item in state["tasks"] if item.get("id") == task_id), None)
+        if not task or task.get("status") != "active":
+            raise ValueError("这项承诺没有可调整的进行中任务")
+        if change_id == "cancel":
+            event = self._commit(
+                player_id,
+                "commitment_cancelled",
+                owner,
+                ["player", "团队"],
+                {
+                    "commitment_id": commitment_id,
+                    "task_id": task_id,
+                    "effects": {"reputation": -3, "team_morale": -2},
+                    "summary": f"撤回了{owner}负责的“{task['title']}”。任务被取消，团队和外部都会记住这次变更。",
+                },
+                causes=[int(commitment.get("source_event_id") or 0)],
+            )
+            if not self.events.cancel_pending_task_completion(player_id, task_id):
+                raise RuntimeError("未找到待取消的承诺任务")
+            return self.get_state(player_id)
+        if change_id.startswith("reassign:"):
+            new_owner = change_id.removeprefix("reassign:")
+            if new_owner not in available_reassignment_owners(task, state["npc_states"]):
+                raise ValueError("当前没有满足职责和负荷条件的接手者")
+            self._commit(
+                player_id,
+                "commitment_reassigned",
+                owner,
+                ["player", "团队"],
+                {
+                    "commitment_id": commitment_id,
+                    "task_id": task_id,
+                    "new_owner": new_owner,
+                    "effects": {"team_morale": -1},
+                    "summary": f"{owner}与{new_owner}核对职责和当前负荷后，完成了“{task['title']}”的交接。",
+                },
+                causes=[int(commitment.get("source_event_id") or 0)],
+            )
+            if not self.events.update_pending_task_completion(player_id, task_id, actor=new_owner):
+                raise RuntimeError("未找到待交接的承诺任务")
+            return self.get_state(player_id)
+        previous_due_day = int(task["due_day"])
+        previous_scope = str(commitment.get("scope") or task.get("scope") or task["title"])
+        new_due_day = previous_due_day
+        new_scope = previous_scope
+        scheduled_effects: Dict | None = None
+        effects: Dict = {}
+        summary = ""
+        if change_id == "delay_one_day":
+            new_due_day += 1
+            effects = {"reputation": -1, "team_morale": 1}
+            summary = f"与{owner}协商后，“{task['title']}”延后一天交付；团队获得喘息，外部信誉略受影响。"
+        else:
+            new_scope = previous_scope if "仅核心部分" in previous_scope else f"{previous_scope}（仅核心部分）"
+            scheduled_effects = self._reduced_task_effects(player_id, task_id)
+            effects = {"team_morale": 1}
+            summary = f"与{owner}确认只交付“{task['title']}”的核心部分；范围缩小，后续收益也会相应减少。"
+        event = self._commit(
+            player_id,
+            "commitment_renegotiated",
+            owner,
+            ["player", "团队"],
+            {
+                "commitment_id": commitment_id,
+                "task_id": task_id,
+                "change_id": change_id,
+                "previous_due_day": previous_due_day,
+                "new_due_day": new_due_day,
+                "previous_scope": previous_scope,
+                "new_scope": new_scope,
+                "effects": effects,
+                "summary": summary,
+            },
+            causes=[int(commitment.get("source_event_id") or 0)],
+        )
+        if not self.events.update_pending_task_completion(
+            player_id, task_id, due_tick=new_due_day, effects=scheduled_effects
+        ):
+            raise RuntimeError("未找到待结算的承诺任务")
+        return self.get_state(player_id)
+
+    def _reduced_task_effects(self, player_id: str, task_id: str) -> Dict:
+        for effect in self.events.due_effects(player_id, 10**9):
+            if effect["event_type"] != "task_completed" or effect["payload"].get("task_id") != task_id:
+                continue
+            original: Dict = effect["payload"].get("effects", {})
+            return {
+                key: int(value * 0.6) if isinstance(value, (int, float)) else value
+                for key, value in original.items()
+            }
+        raise ValueError("这项任务已经进入结算，无法再缩小范围")
+
+    def _ensure_risk_board(self, player_id: str, state: Dict) -> None:
+        if not state.get("current_risks"):
+            self._publish_risk_board(player_id, state)
+
+    def _ensure_period_actions(self, player_id: str, state: Dict) -> None:
+        if not state.get("current_period_actions"):
+            self._publish_period_actions(player_id, state)
+
+    def _publish_risk_board(self, player_id: str, state: Dict) -> None:
+        time_slot = normalize_time_slot(state.get("time_slot"))
+        board_key = f"risk-board:{state['day']}:{time_slot}"
+        self._commit(
+            player_id, "risk_board_updated", "system", ["player", "团队"],
+            {
+                "time_slot": time_slot,
+                "attention_points": 2,
+                "risks": build_risk_board(int(state["day"]), time_slot),
+                "summary": f"{TIME_SLOT_DETAILS[time_slot]['label']}的办公室出现了三件需要真正关注的事。",
+            },
+            idempotency_key=board_key,
+        )
+
+    def _publish_period_actions(self, player_id: str, state: Dict) -> None:
+        time_slot = normalize_time_slot(state.get("time_slot"))
+        board_key = f"period-actions:{state['day']}:{time_slot}"
+        labels = {
+            "morning": "上午适合对齐方向，把有限的注意力留给真正重要的事。",
+            "afternoon": "下午适合执行或拆阻塞，进度与质量必须二选一地倾斜。",
+            "evening": "傍晚是修复协作与恢复精力的窗口，错过后只剩更高成本。",
+            "night": "深夜可以冲刺，也可以关灯；两种选择都会留下明天的痕迹。",
+        }
+        self._commit(
+            player_id,
+            "period_actions_updated",
+            "system",
+            ["player", "团队"],
+            {
+                "time_slot": time_slot,
+                "actions": build_period_actions(int(state["day"]), time_slot),
+                "summary": labels[time_slot],
+            },
+            idempotency_key=board_key,
+        )
+
+    def _resolve_unattended_risks(self, player_id: str, state: Dict) -> None:
+        for risk in list(state.get("current_risks", [])):
+            if risk.get("status") != "open":
+                continue
+            unattended = risk.get("unattended", {})
+            source_event_id = int(risk.get("source_event_id") or 0)
+            self._commit(
+                player_id, "risk_unattended", risk["npc_name"], ["player", "团队"],
+                {
+                    "risk_id": risk["id"],
+                    "title": risk["title"],
+                    "effects": unattended.get("effects", {}),
+                    "npc_effects": unattended.get("npc_effects", {}),
+                    "relationship_effects": unattended.get("relationship_effects", {}),
+                    "time_slot": state["time_slot"],
+                    "summary": unattended["summary"],
+                },
+                causes=[source_event_id] if source_event_id else [],
+                idempotency_key=f"risk-unattended:{risk['id']}",
+            )
 
     def apply_autonomous_decision(
         self, player_id: str, npc_name: str, candidate: Dict, day: int

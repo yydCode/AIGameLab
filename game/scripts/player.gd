@@ -12,6 +12,7 @@ var nearby_npc: Node = null
 
 # 交互状态 (交互时禁用移动)
 var is_interacting: bool = false
+var facing: StringName = &"down"
 
 # 节点引用
 @onready var animated_sprite: AnimatedSprite2D = $AnimatedSprite2D
@@ -49,8 +50,13 @@ func _ready() -> void:
 	# 启用相机
 	camera.enabled = true
 	# 播放默认动画
-	if animated_sprite.sprite_frames != null and animated_sprite.sprite_frames.has_animation("idle"):
-		animated_sprite.play("idle")
+	_play_idle_animation()
+
+func _draw() -> void:
+	# A small pixel-style contact shadow keeps the character grounded on the map.
+	draw_set_transform(Vector2(0, 35), 0.0, Vector2(1.0, 0.42))
+	draw_circle(Vector2.ZERO, 18.0, Color(0.04, 0.07, 0.06, 0.42))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 func _physics_process(_delta: float):
 	z_index = clampi(roundi(global_position.y), 0, 1000)
@@ -58,9 +64,7 @@ func _physics_process(_delta: float):
 	if is_interacting:
 		velocity = Vector2.ZERO
 		move_and_slide()
-		# 播放idle动画
-		if animated_sprite.sprite_frames != null and animated_sprite.sprite_frames.has_animation("idle"):
-			animated_sprite.play("idle")
+		_play_work_animation()
 		# 停止走路音效 ⭐ 
 		stop_running_sound()
 		return
@@ -85,45 +89,28 @@ func update_animation(direction: Vector2):
 	if animated_sprite.sprite_frames == null:
 		return
 
-	# 根据移动方向播放动画
 	if direction.length() > 0:
-		# 移动中 - 判断主要方向
 		if abs(direction.x) > abs(direction.y):
-			# 左右移动
-			if direction.x > 0:
-				# 向右
-				if animated_sprite.sprite_frames.has_animation("walk_right"):
-					animated_sprite.play("walk_right")
-					animated_sprite.flip_h = false
-				elif animated_sprite.sprite_frames.has_animation("walk"):
-					animated_sprite.play("walk")
-					animated_sprite.flip_h = false
-			else:
-				# 向左
-				if animated_sprite.sprite_frames.has_animation("walk_left"):
-					animated_sprite.play("walk_left")
-					animated_sprite.flip_h = false
-				elif animated_sprite.sprite_frames.has_animation("walk"):
-					animated_sprite.play("walk")
-					animated_sprite.flip_h = true
+			facing = &"right" if direction.x > 0 else &"left"
 		else:
-			# 上下移动
-			if direction.y > 0:
-				# 向下
-				if animated_sprite.sprite_frames.has_animation("walk_down"):
-					animated_sprite.play("walk_down")
-				elif animated_sprite.sprite_frames.has_animation("walk"):
-					animated_sprite.play("walk")
-			else:
-				# 向上
-				if animated_sprite.sprite_frames.has_animation("walk_up"):
-					animated_sprite.play("walk_up")
-				elif animated_sprite.sprite_frames.has_animation("walk"):
-					animated_sprite.play("walk")
+			facing = &"down" if direction.y > 0 else &"up"
+		_play_directional_animation(&"walk")
 	else:
-		# 静止
-		if animated_sprite.sprite_frames.has_animation("idle"):
-			animated_sprite.play("idle")
+		_play_idle_animation()
+
+func _play_directional_animation(prefix: StringName) -> void:
+	if animated_sprite.sprite_frames == null:
+		return
+	var animation := StringName("%s_%s" % [prefix, facing])
+	if animated_sprite.sprite_frames.has_animation(animation):
+		animated_sprite.flip_h = false
+		animated_sprite.play(animation)
+
+func _play_idle_animation() -> void:
+	_play_directional_animation(&"idle")
+
+func _play_work_animation() -> void:
+	_play_directional_animation(&"work")
 
 func _input(event: InputEvent):
 	# 按E键与NPC交互

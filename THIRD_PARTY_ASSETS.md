@@ -12,6 +12,18 @@
 - 修改：本项目组合身体、服装、头发、眼镜、朝向和四帧步行动画，并以最近邻生成 `256x256` 图集
 - 复现：`scripts/build_cc0_character_sheets.py`
 
+## Universal LPC Office Characters
+
+- 使用文件：`game/assets/open_source/lpc_office_characters/player.png`、`zhang.png`、`li.png`、`wang.png`
+- 上游项目：https://github.com/LiberatedPixelCup/Universal-LPC-Spritesheet-Character-Generator
+- 使用快照：https://github.com/sanderfrenken/Universal-LPC-Spritesheet-Character-Generator
+- 作者：Liberated Pixel Cup、OpenGameArt 社区作者及 `CREDITS.csv.txt` 中列出的各图层贡献者
+- 许可证：各图层许可证见 `game/assets/open_source/lpc_office_characters/CREDITS.csv.txt`；本项目组合图集按共同兼容的 CC BY-SA 3.0 分发
+- 本地许可证：`cc-by-sa-3_0.txt`、`gpl-3_0.txt`、`LICENSE`
+- 修改：组合身体、发型、职业上装、裤装和鞋子；不重采样地提取四方向 9 帧行走、四方向 7 帧工作/交流和 6 帧反馈动作，打包为 `576x576` 图集
+- 图集结构与具体组合：`game/assets/open_source/lpc_office_characters/README.md`
+- 署名要求：发行包必须保留本目录的 `CREDITS.csv.txt` 与许可证文件，并在游戏鸣谢中列出 Universal LPC Spritesheet Character Generator 与 LPC/OpenGameArt contributors
+
 ## Kenney Interface Sounds 1.0
 
 - 使用文件：`game/assets/open_source/kenney_audio/interact.ogg`
@@ -52,6 +64,17 @@
 - 许可证：CC0 1.0
 - 本地许可证：`game/assets/open_source/KENNEY_ROGUELIKE_INDOOR_LICENSE.txt`
 - 修改：未修改；当前作为候选家具图块保留
+
+## Fusion Pixel Font 12px
+
+- 使用文件：`game/assets/fonts/fusion_pixel_12px/fusion-pixel-12px-proportional-zh_hans.ttf`
+- 作者：TakWolf 与字体项目贡献者
+- 官方来源：https://github.com/TakWolf/fusion-pixel-font
+- 版本：`2026.07.20`，12px proportional，简体中文
+- 许可证：SIL Open Font License 1.1
+- 本地许可证：`game/assets/fonts/fusion_pixel_12px/OFL.txt`
+- 修改：未修改；作为 Godot 全局默认中文像素字体
+- 署名要求：OFL 不强制在游戏界面署名，发行包保留许可证文件
 
 ## AI 生成办公室地图
 

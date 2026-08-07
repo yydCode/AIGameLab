@@ -6,6 +6,9 @@ import copy
 from typing import Dict
 
 from game_time import normalize_time_slot, public_time_state
+from commitment_rules import available_reassignment_owners
+from period_actions import public_period_actions
+from risk_board import public_risk_board
 
 
 BOUNDED_COMPANY_FIELDS = {
@@ -52,6 +55,56 @@ def apply_event(current_state: Dict, event: Dict) -> Dict:
         changes.append(f"支付当日运营成本 {daily_burn} 元")
     elif event_type == "time_advanced":
         state["time_slot"] = normalize_time_slot(payload.get("time_slot"))
+        changes.append(payload["summary"])
+    elif event_type == "risk_board_updated":
+        state["attention_points"] = int(payload.get("attention_points", 2))
+        state["current_risks"] = copy.deepcopy(payload.get("risks", []))
+        for risk in state["current_risks"]:
+            risk["source_event_id"] = event["id"]
+        changes.append(payload["summary"])
+    elif event_type in {"risk_resolved", "risk_unattended"}:
+        risk_id = payload["risk_id"]
+        risk = next((item for item in state.get("current_risks", []) if item["id"] == risk_id), None)
+        if risk:
+            risk["status"] = "resolved" if event_type == "risk_resolved" else "unattended"
+            risk["resolved_action"] = payload.get("action_label")
+        if event_type == "risk_resolved":
+            state["attention_points"] = max(0, int(state.get("attention_points", 0)) - int(payload["cost"]))
+        _apply_effects(company, payload.get("effects", {}))
+        npc = state["npc_states"].get(event["actor"])
+        if npc:
+            for key, value in payload.get("npc_effects", {}).items():
+                if key in BOUNDED_NPC_FIELDS:
+                    npc[key] += value
+        relationship_effects = payload.get("relationship_effects", {})
+        _change_relationship(
+            state, event["actor"], "player",
+            trust=relationship_effects.get("trust", 0),
+            respect=relationship_effects.get("respect", 0),
+            conflict=relationship_effects.get("conflict", 0),
+        )
+        changes.append(payload["summary"])
+    elif event_type == "period_actions_updated":
+        state["current_period_actions"] = copy.deepcopy(payload.get("actions", []))
+        for action in state["current_period_actions"]:
+            action["source_event_id"] = event["id"]
+        changes.append(payload["summary"])
+    elif event_type == "period_action_resolved":
+        action = next(
+            (item for item in state.get("current_period_actions", []) if item["id"] == payload["action_id"]),
+            None,
+        )
+        if action:
+            action["status"] = "resolved"
+            action["resolved_action"] = payload["action_label"]
+        _apply_effects(company, payload.get("effects", {}))
+        for npc_name, changes_by_npc in payload.get("npc_effects", {}).items():
+            npc = state["npc_states"].get(npc_name)
+            if not npc:
+                continue
+            for key, value in changes_by_npc.items():
+                if key in BOUNDED_NPC_FIELDS:
+                    npc[key] += value
         changes.append(payload["summary"])
     elif event_type == "strategy_decided":
         state["active_strategy"] = payload["strategy"]
@@ -186,6 +239,86 @@ def apply_event(current_state: Dict, event: Dict) -> Dict:
     elif event_type == "commitment_rejected":
         _change_relationship(state, event["actor"], "player", conflict=1)
         changes.append(payload["summary"])
+    elif event_type == "commitment_renegotiated":
+        task_id = payload["task_id"]
+        owner_state = state["npc_states"].get(event["actor"])
+        if owner_state:
+            for commitment in owner_state["commitments"]:
+                if commitment.get("id") != payload["commitment_id"]:
+                    continue
+                commitment["due_day"] = payload["new_due_day"]
+                commitment["scope"] = payload["new_scope"]
+                commitment["renegotiation_count"] = int(commitment.get("renegotiation_count", 0)) + 1
+                commitment.setdefault("revisions", []).append({
+                    "change_id": payload["change_id"],
+                    "day": state["day"],
+                    "source_event_id": event["id"],
+                })
+                break
+        for task in state["tasks"]:
+            if task.get("id") == task_id and task.get("status") == "active":
+                task["due_day"] = payload["new_due_day"]
+                task["scope"] = payload["new_scope"]
+                break
+        _apply_effects(company, payload.get("effects", {}))
+        changes.append(payload["summary"])
+    elif event_type == "commitment_reassigned":
+        task_id = payload["task_id"]
+        previous_owner = event["actor"]
+        new_owner = payload["new_owner"]
+        previous_state = state["npc_states"].get(previous_owner)
+        new_state = state["npc_states"].get(new_owner)
+        moved_commitment = None
+        if previous_state:
+            for item in list(previous_state["commitments"]):
+                if item.get("id") == payload["commitment_id"]:
+                    previous_state["commitments"].remove(item)
+                    previous_state["workload"] -= 16
+                    previous_state["stress"] -= 2
+                    moved_commitment = item
+                    break
+        if moved_commitment and new_state:
+            moved_commitment["renegotiation_count"] = int(moved_commitment.get("renegotiation_count", 0)) + 1
+            moved_commitment.setdefault("revisions", []).append({
+                "change_id": "reassign_owner",
+                "day": state["day"],
+                "source_event_id": event["id"],
+                "previous_owner": previous_owner,
+                "new_owner": new_owner,
+            })
+            new_state["commitments"].append(moved_commitment)
+            new_state["workload"] += 16
+            new_state["stress"] += 2
+            new_state["energy"] -= 2
+        for task in state["tasks"]:
+            if task.get("id") == task_id and task.get("status") == "active":
+                task["owner"] = new_owner
+                break
+        _apply_effects(company, payload.get("effects", {}))
+        changes.append(payload["summary"])
+    elif event_type == "commitment_cancelled":
+        task_id = payload["task_id"]
+        owner_state = state["npc_states"].get(event["actor"])
+        if owner_state:
+            for commitment in owner_state["commitments"]:
+                if commitment.get("id") == payload["commitment_id"]:
+                    commitment["status"] = "cancelled"
+                    commitment["cancelled_day"] = state["day"]
+                    commitment.setdefault("revisions", []).append({
+                        "change_id": "cancel",
+                        "day": state["day"],
+                        "source_event_id": event["id"],
+                    })
+                    owner_state["workload"] -= 18
+                    owner_state["stress"] -= 2
+                    break
+        for task in state["tasks"]:
+            if task.get("id") == task_id and task.get("status") == "active":
+                task["status"] = "cancelled"
+                task["cancelled_day"] = state["day"]
+                break
+        _apply_effects(company, payload.get("effects", {}))
+        changes.append(payload["summary"])
     elif event_type == "npc_autonomous_decision":
         npc = state["npc_states"].get(event["actor"])
         if npc:
@@ -317,6 +450,9 @@ def public_world_state(state: Dict, event_count: int) -> Dict:
     monthly_burn = max(1.0, float(company["monthly_burn"]))
     company["runway_months"] = round(max(0.0, float(company["cash"])) / monthly_burn, 1)
     result["event_count"] = event_count
+    result["attention_points"] = max(0, int(result.get("attention_points", 0)))
+    result["current_risks"] = public_risk_board(result.get("current_risks", []))
+    result["current_period_actions"] = public_period_actions(result.get("current_period_actions", []))
     result["active_tasks"] = [task for task in result["tasks"] if task["status"] == "active"]
     result["npcs"] = {
         name: {"role": profile.get("role", "团队成员"), "goal": profile.get("goal", "")}
@@ -338,6 +474,7 @@ def public_world_state(state: Dict, event_count: int) -> Dict:
         }
         for name, npc in result["npc_states"].items()
     }
+    result["commitment_board"] = _public_commitment_board(result["npc_states"], result["tasks"])
     result["team_relationships"] = [
         {
             "members": key.split("|"),
@@ -359,3 +496,30 @@ def _relationship_status(relation: Dict) -> str:
     if relation["trust"] < 35:
         return "distant"
     return "working"
+
+
+def _public_commitment_board(npc_states: Dict, tasks: list[Dict] | None = None) -> list[Dict]:
+    commitments: list[Dict] = []
+    for owner, npc in npc_states.items():
+        for commitment in npc.get("commitments", []):
+            task = next((item for item in tasks or [] if item.get("id") == commitment.get("task_id")), {})
+            commitments.append({
+                "id": commitment.get("id", ""),
+                "owner": owner,
+                "title": commitment.get("title", "未命名承诺"),
+                "scope": commitment.get("scope", commitment.get("title", "未说明范围")),
+                "status": commitment.get("status", "active"),
+                "created_day": int(commitment.get("created_day", 0)),
+                "due_day": commitment.get("due_day"),
+                "fulfilled_day": commitment.get("fulfilled_day"),
+                "source_event_id": commitment.get("source_event_id"),
+                "source_summary": commitment.get("source_summary", "团队达成的安排"),
+                "renegotiation_count": int(commitment.get("renegotiation_count", 0)),
+                "revisions": copy.deepcopy(commitment.get("revisions", [])),
+                "reassignment_options": available_reassignment_owners(task, npc_states),
+            })
+    status_order = {"overdue": 0, "active": 1, "fulfilled": 2, "cancelled": 3}
+    return sorted(
+        commitments,
+        key=lambda item: (status_order.get(item["status"], 3), -int(item.get("created_day", 0))),
+    )

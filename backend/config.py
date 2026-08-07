@@ -32,7 +32,7 @@ class Settings:
     def validate(cls):
         """验证配置"""
         if not cls.LLM_API_KEY:
-            print("⚠️  未设置默认模型密钥，客户端将停留在模型配置界面")
+            print("⚠️  未设置默认模型密钥，AI 对话会提示玩家在设置中配置模型")
             return False
 
         print(f"✅ LLM配置:")

@@ -1,5 +1,7 @@
 from pathlib import Path
 
+import pytest
+
 from npc_runtime import parse_decision
 from simulation_engine import WorldSimulation
 
@@ -91,9 +93,100 @@ def test_time_periods_advance_without_daily_cost_until_morning(tmp_path):
     assert state["day"] == 2
     assert state["time"]["slot"] == "morning"
     assert state["company"]["cash"] == 297000
-    events = simulation.get_events("player", 20)
+    events = simulation.get_events("player", 50)
     assert sum(event["event_type"] == "time_advanced" for event in events) == 3
     assert all("time_slot" in event["payload"] for event in events)
+
+
+def test_attention_points_force_a_choice_and_unattended_risk_is_causal(tmp_path):
+    simulation = WorldSimulation(SCENARIO, tmp_path / "world.db")
+    state = simulation.get_state("player")
+    assert state["attention_points"] == 2
+    assert len(state["current_risks"]) == 3
+    assert all("unattended" not in risk for risk in state["current_risks"])
+    assert all("effects" not in risk for risk in state["current_risks"])
+
+    first_risk = state["current_risks"][0]
+    second_risk = state["current_risks"][1]
+    state = simulation.resolve_risk(
+        "player", first_risk["id"], first_risk["actions"][0]["id"]
+    )
+    state = simulation.resolve_risk(
+        "player", second_risk["id"], second_risk["actions"][0]["id"]
+    )
+    assert state["attention_points"] == 0
+    assert [risk["status"] for risk in state["current_risks"]].count("resolved") == 2
+
+    state = simulation.advance_time("player")
+    events = simulation.get_events("player", 100)
+    unattended = next(event for event in events if event["event_type"] == "risk_unattended")
+    resolved = [event for event in events if event["event_type"] == "risk_resolved"]
+    assert unattended["cause_event_ids"]
+    assert len(resolved) == 2
+    assert state["time"]["slot"] == "afternoon"
+    assert state["attention_points"] == 2
+    assert len(state["current_risks"]) == 3
+
+
+def test_risk_cannot_be_resolved_twice_or_with_an_unknown_action(tmp_path):
+    simulation = WorldSimulation(SCENARIO, tmp_path / "world.db")
+    risk = simulation.get_state("player")["current_risks"][0]
+    simulation.resolve_risk("player", risk["id"], risk["actions"][0]["id"])
+    try:
+        simulation.resolve_risk("player", risk["id"], risk["actions"][0]["id"])
+        assert False, "expected duplicate risk resolution to be rejected"
+    except ValueError as exc:
+        assert "处理过" in str(exc)
+    another_risk = simulation.get_state("player")["current_risks"][1]
+    try:
+        simulation.resolve_risk("player", another_risk["id"], "invent_outcome")
+        assert False, "expected unknown risk action to be rejected"
+    except ValueError as exc:
+        assert "不可用" in str(exc)
+
+
+def test_period_actions_are_publicly_limited_and_refresh_each_time_slot(tmp_path):
+    simulation = WorldSimulation(SCENARIO, tmp_path / "world.db")
+    state = simulation.get_state("player")
+    actions = state["current_period_actions"]
+    assert len(actions) == 2
+    assert all("effects" not in action and "npc_effects" not in action for action in actions)
+
+    before_morale = state["company"]["team_morale"]
+    state = simulation.resolve_period_action("player", actions[0]["id"])
+    assert state["current_period_actions"][0]["status"] == "resolved"
+    assert state["company"]["team_morale"] > before_morale
+    with pytest.raises(ValueError, match="只能执行一项"):
+        simulation.resolve_period_action("player", actions[1]["id"])
+
+    state = simulation.advance_time("player")
+    assert state["time_slot"] == "afternoon"
+    assert len(state["current_period_actions"]) == 2
+    assert all(action["status"] == "open" for action in state["current_period_actions"])
+    events = simulation.get_events("player", 100)
+    action_event = next(event for event in events if event["event_type"] == "period_action_resolved")
+    assert action_event["cause_event_ids"]
+
+
+def test_night_push_advances_work_but_exhausts_the_team(tmp_path):
+    simulation = WorldSimulation(SCENARIO, tmp_path / "world.db")
+    for _ in range(3):
+        state = simulation.advance_time("player")
+    assert state["time_slot"] == "night"
+    action = next(
+        item for item in state["current_period_actions"]
+        if item["id"].endswith("last_push")
+    )
+    raw_before = simulation.events.get_state("player")
+    zhang_energy = raw_before["npc_states"]["张三"]["energy"]
+    progress = raw_before["company"]["project_progress"]
+    technical_debt = raw_before["company"]["technical_debt"]
+
+    simulation.resolve_period_action("player", action["id"])
+    raw_after = simulation.events.get_state("player")
+    assert raw_after["company"]["project_progress"] == progress + 7
+    assert raw_after["company"]["technical_debt"] == technical_debt + 4
+    assert raw_after["npc_states"]["张三"]["energy"] == zhang_energy - 8
 
 
 def test_dialogue_and_agent_context_include_current_period(tmp_path):
@@ -166,6 +259,23 @@ def test_accepted_commitment_creates_one_task(tmp_path):
     events = simulation.get_events("player", 100)
     assert sum(event["event_type"] == "commitment_made" for event in events) == 1
     assert sum(event["event_type"] == "task_created" for event in events) == 1
+
+
+def test_commitment_board_exposes_a_public_contract_without_npc_private_state(tmp_path):
+    simulation = WorldSimulation(SCENARIO, tmp_path / "world.db")
+    state = simulation.record_dialogue(
+        "player", "张三", "请你帮我优化一下接口代码", "可以，我今天开始处理。"
+    )
+
+    assert len(state["commitment_board"]) == 1
+    commitment = state["commitment_board"][0]
+    assert commitment["owner"] == "张三"
+    assert commitment["scope"] == "处理工程开发事项"
+    assert commitment["status"] == "active"
+    assert commitment["created_day"] == 1
+    assert commitment["due_day"] == 3
+    assert commitment["source_event_id"]
+    assert "npc_states" not in state
 
 
 def test_rejected_commitment_does_not_create_task(tmp_path):
@@ -309,6 +419,113 @@ def test_commitment_updates_workload_and_is_fulfilled_by_task(tmp_path):
     relation = raw["relationships"]["player|张三"]
     assert relation["trust"] > 55
     assert relation["respect"] > 55
+
+
+def test_commitment_delay_updates_public_contract_and_pending_settlement(tmp_path):
+    simulation = WorldSimulation(SCENARIO, tmp_path / "world.db")
+    simulation.record_dialogue(
+        "player", "张三", "请你帮我开发这个接口", "可以，我来完成。"
+    )
+    before = simulation.get_state("player")
+    commitment = before["commitment_board"][0]
+    task = before["active_tasks"][0]
+
+    state = simulation.renegotiate_commitment(
+        "player", commitment["id"], "delay_one_day"
+    )
+    revised = state["commitment_board"][0]
+    assert revised["due_day"] == commitment["due_day"] + 1
+    assert revised["renegotiation_count"] == 1
+    assert state["active_tasks"][0]["due_day"] == task["due_day"] + 1
+    assert state["company"]["reputation"] == before["company"]["reputation"] - 1
+
+    simulation.advance_day("player")
+    simulation.advance_day("player")
+    raw = simulation.events.get_state("player")
+    assert raw["tasks"][0]["status"] == "active"
+    simulation.advance_day("player")
+    raw = simulation.events.get_state("player")
+    assert raw["tasks"][0]["status"] == "completed"
+    event = next(
+        item for item in simulation.get_events("player", 50)
+        if item["event_type"] == "commitment_renegotiated"
+    )
+    assert event["cause_event_ids"]
+
+
+def test_commitment_scope_reduction_revises_future_effects(tmp_path):
+    simulation = WorldSimulation(SCENARIO, tmp_path / "world.db")
+    simulation.record_dialogue(
+        "player", "张三", "请你帮我开发这个接口", "可以，我来完成。"
+    )
+    commitment = simulation.get_state("player")["commitment_board"][0]
+
+    state = simulation.renegotiate_commitment(
+        "player", commitment["id"], "reduce_scope"
+    )
+    revised = state["commitment_board"][0]
+    assert "仅核心部分" in revised["scope"]
+    pending = next(
+        effect for effect in simulation.events.due_effects("player", 100)
+        if effect["payload"].get("task_id") == state["active_tasks"][0]["id"]
+    )
+    assert pending["payload"]["effects"] == {
+        "project_progress": 4,
+        "technical_debt": -1,
+    }
+
+
+def test_commitment_renegotiation_rejects_invalid_or_exhausted_requests(tmp_path):
+    simulation = WorldSimulation(SCENARIO, tmp_path / "world.db")
+    simulation.record_dialogue(
+        "player", "张三", "请你帮我开发这个接口", "可以，我来完成。"
+    )
+    commitment_id = simulation.get_state("player")["commitment_board"][0]["id"]
+    with pytest.raises(ValueError, match="暂不可用"):
+        simulation.renegotiate_commitment("player", commitment_id, "replace_owner")
+    simulation.renegotiate_commitment("player", commitment_id, "delay_one_day")
+    simulation.renegotiate_commitment("player", commitment_id, "reduce_scope")
+    with pytest.raises(ValueError, match="协商过两次"):
+        simulation.renegotiate_commitment("player", commitment_id, "delay_one_day")
+
+
+def test_commitment_reassignment_moves_task_and_its_pending_settlement(tmp_path):
+    simulation = WorldSimulation(SCENARIO, tmp_path / "world.db")
+    state = simulation.record_dialogue(
+        "player", "李四", "请你调研用户需求", "可以，我会安排访谈并整理结论。"
+    )
+    commitment = state["commitment_board"][0]
+    assert commitment["owner"] == "李四"
+    assert commitment["reassignment_options"] == ["王五"]
+
+    state = simulation.renegotiate_commitment(
+        "player", commitment["id"], "reassign:王五"
+    )
+    reassigned = state["commitment_board"][0]
+    assert reassigned["owner"] == "王五"
+    assert reassigned["renegotiation_count"] == 1
+    assert state["active_tasks"][0]["owner"] == "王五"
+    pending = next(effect for effect in simulation.events.due_effects("player", 100)
+                   if effect["payload"].get("task_id") == state["active_tasks"][0]["id"])
+    assert pending["actor"] == "王五"
+
+
+def test_commitment_cancellation_removes_pending_completion_with_visible_cost(tmp_path):
+    simulation = WorldSimulation(SCENARIO, tmp_path / "world.db")
+    state = simulation.record_dialogue(
+        "player", "张三", "请你帮我开发这个接口", "可以，我来完成。"
+    )
+    commitment = state["commitment_board"][0]
+    reputation = state["company"]["reputation"]
+
+    state = simulation.renegotiate_commitment("player", commitment["id"], "cancel")
+    assert state["active_tasks"] == []
+    assert state["commitment_board"][0]["status"] == "cancelled"
+    assert state["company"]["reputation"] == reputation - 3
+    simulation.advance_day("player")
+    simulation.advance_day("player")
+    simulation.advance_day("player")
+    assert not any(event["event_type"] == "task_completed" for event in simulation.get_events("player", 100))
 
 
 def test_collaboration_changes_only_the_participants_relationship(tmp_path):

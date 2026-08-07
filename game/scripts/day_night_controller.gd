@@ -29,10 +29,10 @@ class OfficeLights:
 
 
 const PERIOD_COLORS := {
-	"morning": Color(1.0, 0.78, 0.42, 0.05),
-	"afternoon": Color(0.10, 0.16, 0.20, 0.02),
-	"evening": Color(0.10, 0.13, 0.27, 0.22),
-	"night": Color(0.02, 0.05, 0.14, 0.46),
+	"morning": Color(1.0, 0.78, 0.42, 0.04),
+	"afternoon": Color(0.10, 0.16, 0.20, 0.015),
+	"evening": Color(0.12, 0.11, 0.22, 0.16),
+	"night": Color(0.03, 0.06, 0.12, 0.32),
 }
 
 const LIGHT_INTENSITY := {

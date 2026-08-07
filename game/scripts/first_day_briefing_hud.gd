@@ -1,5 +1,7 @@
 extends CanvasLayer
 
+const VisualTheme = preload("res://scripts/visual_theme.gd")
+
 signal dialogue_requested(npc_name: String)
 
 var panel: PanelContainer
@@ -9,9 +11,13 @@ var talk_button: Button
 var model_ready := false
 var world_state: Dictionary = {}
 var was_visible := false
+var screen_root: Control
+var collapse_button: Button
+var collapsed := false
 
 func _ready() -> void:
 	layer = 7
+	screen_root = VisualTheme.make_screen_root(self)
 	_build()
 
 func set_model_ready(ready: bool) -> void:
@@ -41,7 +47,15 @@ func _build() -> void:
 	style.content_margin_bottom = 14
 	panel.add_theme_stylebox_override("panel", style)
 	panel.visible = false
-	add_child(panel)
+	screen_root.add_child(panel)
+	collapse_button = Button.new()
+	collapse_button.text = "−"
+	collapse_button.tooltip_text = "收起首日议程"
+	VisualTheme.apply_hud_toggle(collapse_button, VisualTheme.ACCENT)
+	collapse_button.position = Vector2(302, 488)
+	collapse_button.pressed.connect(_toggle_panel)
+	collapse_button.visible = false
+	screen_root.add_child(collapse_button)
 
 	var content := VBoxContainer.new()
 	content.add_theme_constant_override("separation", 9)
@@ -87,6 +101,13 @@ func _refresh() -> void:
 		and active_strategy == null
 	)
 	panel.visible = should_show
+	collapse_button.visible = should_show
+	if collapsed:
+		panel.visible = false
+		collapse_button.text = "议"
+		collapse_button.tooltip_text = "展开首日议程"
+		collapse_button.position = Vector2(18, 484)
+		collapse_button.size = Vector2(42, 42)
 	if should_show:
 		var company: Dictionary = world_state.get("company", {})
 		var daily_burn := roundi(float(company.get("monthly_burn", 0)) / 30.0)
@@ -97,3 +118,17 @@ func _refresh() -> void:
 		if not was_visible:
 			talk_button.grab_focus()
 	was_visible = should_show
+
+func _toggle_panel() -> void:
+	collapsed = not collapsed
+	panel.visible = not collapsed and model_ready and int(world_state.get("day", 0)) == 1 and world_state.get("active_strategy", null) == null
+	if collapsed:
+		collapse_button.text = "议"
+		collapse_button.tooltip_text = "展开首日议程"
+		collapse_button.position = Vector2(18, 484)
+		collapse_button.size = Vector2(42, 42)
+	else:
+		collapse_button.text = "−"
+		collapse_button.tooltip_text = "收起首日议程"
+		collapse_button.position = Vector2(302, 488)
+		collapse_button.size = Vector2(34, 30)

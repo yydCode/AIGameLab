@@ -1,5 +1,7 @@
 extends CanvasLayer
 
+const VisualTheme = preload("res://scripts/visual_theme.gd")
+
 var panel: PanelContainer
 var date_label: Label
 var total_label: Label
@@ -7,27 +9,30 @@ var cache_hit_label: Label
 var cache_miss_label: Label
 var output_label: Label
 var cumulative_label: Label
+var screen_root: Control
+var collapse_button: Button
+var collapsed := false
 
 func _ready() -> void:
 	layer = 11
+	screen_root = VisualTheme.make_screen_root(self)
 	panel = PanelContainer.new()
 	panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	panel.position = Vector2(-294, 16)
-	panel.size = Vector2(278, 184)
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color("17212be8")
-	style.border_color = Color("4d6b7c")
-	style.set_border_width_all(1)
-	style.corner_radius_top_left = 6
-	style.corner_radius_top_right = 6
-	style.corner_radius_bottom_left = 6
-	style.corner_radius_bottom_right = 6
-	style.content_margin_left = 14
-	style.content_margin_right = 14
-	style.content_margin_top = 12
-	style.content_margin_bottom = 12
+	panel.offset_left = -294
+	panel.offset_top = 16
+	panel.offset_right = -16
+	panel.offset_bottom = 200
+	var style := VisualTheme.panel_style()
 	panel.add_theme_stylebox_override("panel", style)
-	add_child(panel)
+	screen_root.add_child(panel)
+	collapse_button = Button.new()
+	collapse_button.text = "−"
+	collapse_button.tooltip_text = "收起 Token 用量"
+	VisualTheme.apply_hud_toggle(collapse_button, VisualTheme.TEAL)
+	collapse_button.position = Vector2(1222, 28)
+	collapse_button.size = Vector2(34, 30)
+	collapse_button.pressed.connect(_toggle_panel)
+	screen_root.add_child(collapse_button)
 
 	var content := VBoxContainer.new()
 	content.add_theme_constant_override("separation", 7)
@@ -46,6 +51,20 @@ func _ready() -> void:
 	content.add_child(divider)
 	cumulative_label = _make_row(content, Color("f4d35e"), "累计")
 	update_usage({})
+
+func _toggle_panel() -> void:
+	collapsed = not collapsed
+	panel.visible = not collapsed
+	if collapsed:
+		collapse_button.text = "用"
+		collapse_button.tooltip_text = "展开 Token 用量"
+		collapse_button.position = Vector2(1222, 16)
+		collapse_button.size = Vector2(42, 42)
+	else:
+		collapse_button.text = "−"
+		collapse_button.tooltip_text = "收起 Token 用量"
+		collapse_button.position = Vector2(1222, 28)
+		collapse_button.size = Vector2(34, 30)
 
 func _make_label(font_size: int, color: Color, alignment := HORIZONTAL_ALIGNMENT_LEFT) -> Label:
 	var label := Label.new()

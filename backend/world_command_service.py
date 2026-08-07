@@ -22,12 +22,21 @@ class WorldCommandService:
         self.world_simulation = world_simulation
 
     def advance_time(self, player_id: str) -> Dict:
-        self.dialogue_service.require_model(player_id)
         return self.world_simulation.advance_time(player_id)
 
     def advance_day(self, player_id: str) -> Dict:
-        self.dialogue_service.require_model(player_id)
         return self.world_simulation.advance_day(player_id)
+
+    def resolve_risk(self, player_id: str, risk_id: str, action_id: str) -> Dict:
+        return self.world_simulation.resolve_risk(player_id, risk_id, action_id)
+
+    def resolve_period_action(self, player_id: str, action_id: str) -> Dict:
+        return self.world_simulation.resolve_period_action(player_id, action_id)
+
+    def renegotiate_commitment(
+        self, player_id: str, commitment_id: str, change_id: str
+    ) -> Dict:
+        return self.world_simulation.renegotiate_commitment(player_id, commitment_id, change_id)
 
     def create_meeting_from_dialogue(
         self, npc_name: str, player_message: str, player_id: str
