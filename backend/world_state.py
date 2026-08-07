@@ -9,6 +9,9 @@ from game_time import normalize_time_slot, public_time_state
 from commitment_rules import available_reassignment_owners
 from period_actions import public_period_actions
 from risk_board import public_risk_board
+from team_climate import derive_team_climate, public_team_climate
+from goal_opportunities import public_goal_opportunities
+from world_opportunities import public_world_opportunities
 
 
 BOUNDED_COMPANY_FIELDS = {
@@ -328,14 +331,92 @@ def apply_event(current_state: Dict, event: Dict) -> Dict:
                 "summary": payload["summary"],
             }
             npc["last_decision_day"] = int(event["tick"])
-            goal_id = payload.get("goal_id")
-            for goal in npc["goals"]:
-                if goal["id"] == goal_id:
-                    goal["progress"] = min(100, goal.get("progress", 0) + 2)
         changes.append(payload["summary"])
         state["latest_autonomous_decision"] = {
             **copy.deepcopy(payload), "actor": event["actor"], "day": event["tick"],
         }
+    elif event_type == "npc_goal_progressed":
+        npc = state["npc_states"].get(event["actor"])
+        if npc:
+            goal_id = payload.get("goal_id")
+            goal = next((item for item in npc["goals"] if item["id"] == goal_id), None)
+            if goal and goal.get("status") == "active":
+                goal["progress"] = min(100, int(goal.get("progress", 0)) + int(payload.get("amount", 0)))
+                if goal["progress"] >= 100:
+                    goal["status"] = "completed"
+        changes.append(payload["summary"])
+    elif event_type == "npc_goal_milestone_reached":
+        changes.append(payload["summary"])
+    elif event_type == "goal_opportunity_opened":
+        opportunity = copy.deepcopy(payload["opportunity"])
+        if not any(item["id"] == opportunity["id"] for item in state["open_goal_opportunities"]):
+            state["open_goal_opportunities"].append(opportunity)
+        changes.append(payload["summary"])
+    elif event_type == "goal_opportunity_resolved":
+        opportunity = next(
+            (item for item in state["open_goal_opportunities"] if item["id"] == payload["opportunity_id"]),
+            None,
+        )
+        if opportunity:
+            opportunity["status"] = "resolved"
+            opportunity["resolved_action"] = payload["action_label"]
+        _apply_effects(company, payload.get("effects", {}))
+        npc_name = payload.get("npc_name")
+        npc = state["npc_states"].get(npc_name)
+        if npc:
+            for key, value in payload.get("npc_effects", {}).items():
+                if key in BOUNDED_NPC_FIELDS:
+                    npc[key] += value
+        relationship_effects = payload.get("relationship_effects", {})
+        if npc_name:
+            _change_relationship(
+                state, npc_name, "player",
+                trust=relationship_effects.get("trust", 0),
+                respect=relationship_effects.get("respect", 0),
+                conflict=relationship_effects.get("conflict", 0),
+            )
+        changes.append(payload["summary"])
+    elif event_type == "world_opportunity_opened":
+        opportunity = copy.deepcopy(payload["opportunity"])
+        if not any(item["id"] == opportunity["id"] for item in state["open_world_opportunities"]):
+            state["open_world_opportunities"].append(opportunity)
+        changes.append(payload["summary"])
+    elif event_type == "world_opportunity_resolved":
+        opportunity = next(
+            (item for item in state["open_world_opportunities"] if item["id"] == payload["opportunity_id"]),
+            None,
+        )
+        if opportunity:
+            opportunity["status"] = "resolved"
+            opportunity["resolved_action"] = payload["action_label"]
+        _apply_effects(company, payload.get("effects", {}))
+        npc_name = payload.get("source_npc")
+        npc = state["npc_states"].get(npc_name)
+        if npc:
+            for key, value in payload.get("npc_effects", {}).items():
+                if key in BOUNDED_NPC_FIELDS:
+                    npc[key] += value
+        relationship_effects = payload.get("relationship_effects", {})
+        if npc_name:
+            _change_relationship(
+                state, npc_name, "player",
+                trust=relationship_effects.get("trust", 0),
+                respect=relationship_effects.get("respect", 0),
+                conflict=relationship_effects.get("conflict", 0),
+            )
+        changes.append(payload["summary"])
+    elif event_type == "weekly_review_recorded":
+        review = copy.deepcopy(payload["review"])
+        state["weekly_reviews"] = [
+            item for item in state.get("weekly_reviews", []) if item.get("id") != review.get("id")
+        ]
+        state["weekly_reviews"].append(review)
+        state["weekly_reviews"] = state["weekly_reviews"][-4:]
+        state["latest_weekly_review"] = review
+        changes.append(payload["summary"])
+    elif event_type == "campaign_ended":
+        state["ending"] = copy.deepcopy(payload["ending"])
+        changes.append(payload["summary"])
     elif event_type == "npc_concern_raised":
         npc = state["npc_states"].get(event["actor"])
         if npc:
@@ -377,6 +458,7 @@ def apply_event(current_state: Dict, event: Dict) -> Dict:
         for key in BOUNDED_NPC_FIELDS:
             npc[key] = max(0, min(100, round(float(npc[key]), 1)))
         npc["mood"] = _mood_for(npc)
+    state["team_climate"] = derive_team_climate(state)
     _record_observations(state, event)
     state["recent_changes"] = changes or state.get("recent_changes", [])
     state["version"] = int(event["id"])
@@ -453,6 +535,11 @@ def public_world_state(state: Dict, event_count: int) -> Dict:
     result["attention_points"] = max(0, int(result.get("attention_points", 0)))
     result["current_risks"] = public_risk_board(result.get("current_risks", []))
     result["current_period_actions"] = public_period_actions(result.get("current_period_actions", []))
+    result["goal_opportunities"] = public_goal_opportunities(result.get("open_goal_opportunities", []))
+    result["world_opportunities"] = public_world_opportunities(result.get("open_world_opportunities", []))
+    result["weekly_reviews"] = copy.deepcopy(result.get("weekly_reviews", []))
+    result["latest_weekly_review"] = copy.deepcopy(result.get("latest_weekly_review"))
+    result["team_climate"] = public_team_climate(derive_team_climate(result))
     result["active_tasks"] = [task for task in result["tasks"] if task["status"] == "active"]
     result["npcs"] = {
         name: {"role": profile.get("role", "团队成员"), "goal": profile.get("goal", "")}
@@ -470,6 +557,16 @@ def public_world_state(state: Dict, event_count: int) -> Dict:
                 item["title"] for item in npc["commitments"]
                 if item.get("status") in {"active", "overdue"}
             ],
+            "goal_threads": [
+                {
+                    "id": goal["id"],
+                    "description": goal["description"],
+                    "progress": int(goal.get("progress", 0)),
+                    "status": goal.get("status", "active"),
+                    "milestone": _goal_milestone(goal),
+                }
+                for goal in npc.get("goals", [])
+            ],
             "last_action": copy.deepcopy(npc.get("last_action")),
         }
         for name, npc in result["npc_states"].items()
@@ -483,9 +580,21 @@ def public_world_state(state: Dict, event_count: int) -> Dict:
         for key, value in result["relationships"].items()
         if "player" not in key.split("|")
     ]
+    result.pop("open_goal_opportunities", None)
+    result.pop("open_world_opportunities", None)
     result.pop("npc_states", None)
     result.pop("relationships", None)
     return result
+
+
+def _goal_milestone(goal: Dict) -> str:
+    progress = int(goal.get("progress", 0))
+    if goal.get("status") == "completed" or progress >= 100:
+        return "已完成"
+    for threshold in (25, 50, 75, 100):
+        if progress < threshold:
+            return f"下一里程碑 {threshold}%"
+    return "已完成"
 
 
 def _relationship_status(relation: Dict) -> str:

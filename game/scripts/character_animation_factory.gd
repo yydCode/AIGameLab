@@ -7,6 +7,8 @@ const WORK_FRAME_COUNT := 7
 const HURT_FRAME_COUNT := 6
 const WALK_SPEED := 10.0
 const WORK_SPEED := 8.0
+const MIN_WALK_SPEED := 5.5
+const MAX_WALK_SPEED := 12.0
 
 const DIRECTION_ROWS := {
 	&"walk_up": 0,
@@ -56,6 +58,13 @@ static func create_frames(texture: Texture2D) -> SpriteFrames:
 		)
 	_add_animation(frames, &"hurt", texture, 8, HURT_FRAME_COUNT, 10.0, false)
 	return frames
+
+
+static func set_walk_speed(frames: SpriteFrames, animation: StringName, movement_speed: float) -> void:
+	if frames == null or not frames.has_animation(animation):
+		return
+	# Slower NPCs should plant their feet instead of sliding through the loop.
+	frames.set_animation_speed(animation, clampf(movement_speed / 12.0, MIN_WALK_SPEED, MAX_WALK_SPEED))
 
 
 static func _add_animation(

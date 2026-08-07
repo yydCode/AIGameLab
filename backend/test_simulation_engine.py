@@ -168,6 +168,122 @@ def test_period_actions_are_publicly_limited_and_refresh_each_time_slot(tmp_path
     assert action_event["cause_event_ids"]
 
 
+def test_period_action_progresses_a_public_npc_goal_with_a_causal_event(tmp_path):
+    simulation = WorldSimulation(SCENARIO, tmp_path / "world.db")
+    action = next(
+        item for item in simulation.get_state("player")["current_period_actions"]
+        if item["id"].endswith("set_priorities")
+    )
+    state = simulation.resolve_period_action("player", action["id"])
+    goal = next(
+        item for item in state["team_status"]["李四"]["goal_threads"]
+        if item["id"] == "align_team"
+    )
+    assert goal["progress"] == 5
+    action_event = next(
+        item for item in simulation.get_events("player", 100)
+        if item["event_type"] == "period_action_resolved"
+    )
+    progress_event = next(
+        item for item in simulation.get_events("player", 100)
+        if item["event_type"] == "npc_goal_progressed" and item["actor"] == "李四"
+    )
+    assert progress_event["cause_event_ids"] == [action_event["id"]]
+
+
+def test_engineering_task_completion_advances_goals_and_keeps_private_state_hidden(tmp_path):
+    simulation = WorldSimulation(SCENARIO, tmp_path / "world.db")
+    simulation.record_dialogue(
+        "player", "张三", "请你帮我优化接口代码", "可以，我今天开始处理。"
+    )
+    simulation.advance_day("player")
+    state = simulation.advance_day("player")
+    goals = state["team_status"]["张三"]["goal_threads"]
+    stable_product = next(item for item in goals if item["id"] == "stable_product")
+    control_debt = next(item for item in goals if item["id"] == "control_debt")
+    assert stable_product["progress"] == 20
+    assert control_debt["progress"] == 10
+    assert set(stable_product) == {"id", "description", "progress", "status", "milestone"}
+    assert "beliefs" not in state["team_status"]["张三"]
+    assert "observations" not in state["team_status"]["张三"]
+
+
+def test_goal_milestone_is_recorded_once_for_one_causal_progress_event(tmp_path):
+    simulation = WorldSimulation(SCENARIO, tmp_path / "world.db")
+    simulation.get_state("player")
+    cause = simulation.events.list_events("player", 1)[0]
+    simulation._progress_goal("player", "张三", "stable_product", 30, "完成一段关键修复", cause["id"])
+    simulation._progress_goal("player", "张三", "stable_product", 30, "完成一段关键修复", cause["id"])
+    events = simulation.get_events("player", 100)
+    milestones = [
+        item for item in events
+        if item["event_type"] == "npc_goal_milestone_reached"
+        and item["payload"]["goal_id"] == "stable_product"
+    ]
+    assert len(milestones) == 1
+    assert milestones[0]["payload"]["threshold"] == 25
+
+
+def test_goal_milestone_opens_model_free_story_choice_and_resolves_causally(tmp_path):
+    simulation = WorldSimulation(SCENARIO, tmp_path / "world.db")
+    simulation.get_state("player")
+    cause = simulation.events.list_events("player", 1)[0]
+    simulation._progress_goal("player", "张三", "stable_product", 30, "完成一段关键修复", cause["id"])
+    state = simulation.get_state("player")
+    opportunities = [item for item in state["goal_opportunities"] if item["status"] == "open"]
+    assert len(opportunities) == 1
+    opportunity = opportunities[0]
+    assert "effects" not in opportunity
+    assert "npc_effects" not in opportunity
+    before_debt = state["company"]["technical_debt"]
+    choice_id = opportunity["choices"][0]["id"]
+    state = simulation.resolve_goal_opportunity("player", opportunity["id"], choice_id)
+    resolved = next(item for item in state["goal_opportunities"] if item["id"] == opportunity["id"])
+    assert resolved["status"] == "resolved"
+    assert state["company"]["technical_debt"] == before_debt - 3
+    events = simulation.get_events("player", 100)
+    resolution = next(item for item in events if item["event_type"] == "goal_opportunity_resolved")
+    opened = next(item for item in events if item["event_type"] == "goal_opportunity_opened")
+    assert "effects" not in opened["payload"]["opportunity"]["choices"][0]
+    assert "npc_effects" not in opened["payload"]["opportunity"]["choices"][0]
+    assert resolution["cause_event_ids"] == opened["cause_event_ids"]
+    assert any(
+        item["event_type"] == "npc_goal_progressed" and item["cause_event_ids"] == [resolution["id"]]
+        for item in events
+    )
+
+
+def test_team_climate_is_derived_and_changes_period_action_consequences(tmp_path):
+    simulation = WorldSimulation(SCENARIO, tmp_path / "world.db")
+    initial = simulation.get_state("player")
+    assert initial["team_climate"]["id"] == "forming"
+    raw = simulation.events.get_state("player")
+    raw["company"]["team_morale"] = 70
+    for npc in raw["npc_states"].values():
+        npc["energy"] = 40
+        npc["stress"] = 20
+    simulation.events.save_state("player", raw)
+    state = simulation.get_state("player")
+    assert state["team_climate"]["id"] == "fatigued_support"
+    action = next(
+        item for item in state["current_period_actions"]
+        if item["id"].endswith("set_priorities")
+    )
+    # Current period is still morning; the restorative modifier is tested in the reducer
+    # through a refreshed evening board below.
+    simulation.advance_time("player")
+    simulation.advance_time("player")
+    state = simulation.advance_time("player")
+    rest_action = next(
+        item for item in state["current_period_actions"]
+        if item["id"].endswith("close_for_rest")
+    )
+    before = simulation.events.get_state("player")
+    simulation.resolve_period_action("player", rest_action["id"])
+    after = simulation.events.get_state("player")
+    assert after["company"]["team_morale"] == before["company"]["team_morale"] + 4
+
+
 def test_night_push_advances_work_but_exhausts_the_team(tmp_path):
     simulation = WorldSimulation(SCENARIO, tmp_path / "world.db")
     for _ in range(3):
@@ -350,6 +466,53 @@ def test_invalid_autonomous_json_and_action_do_not_mutate_world(tmp_path):
     assert after["company"] == before["company"]
 
 
+def test_model_world_proposal_is_rule_bound_public_and_causal(tmp_path):
+    simulation = WorldSimulation(SCENARIO, tmp_path / "world.db")
+    decision = simulation.apply_autonomous_decision(
+        "player", "张三",
+        {
+            "thought_summary": "先休息一下再判断",
+            "chosen_action": "rest",
+            "target": None,
+            "arguments": {},
+            "expected_outcome": "恢复精力",
+            "goal_id": "stable_product",
+        },
+        1,
+    )
+    candidate = {
+        "template_id": "scope_pressure",
+        "headline": "白板上的需求又长了一截",
+        "summary": "几个看似只需顺手完成的小要求同时挤进了本周计划。",
+        "effects": {"cash": 999999},
+    }
+    opened = simulation.submit_world_proposal("player", "张三", candidate, decision["id"])
+    assert opened is not None
+    assert simulation.submit_world_proposal("player", "张三", candidate, decision["id"]) is None
+
+    state = simulation.get_state("player")
+    opportunity = state["world_opportunities"][0]
+    assert opportunity["status"] == "open"
+    assert all("effects" not in choice for choice in opportunity["choices"])
+    opened_public = next(
+        event for event in simulation.get_events("player", 100)
+        if event["event_type"] == "world_opportunity_opened"
+    )
+    assert "effects" not in opened_public["payload"]["opportunity"]["choices"][0]
+    assert opened_public["cause_event_ids"] == [decision["id"]]
+
+    before = state["company"]
+    state = simulation.resolve_world_opportunity("player", opportunity["id"], "reduce_scope")
+    assert state["world_opportunities"][0]["status"] == "resolved"
+    assert state["company"]["technical_debt"] == before["technical_debt"] - 3
+    assert state["company"]["cash"] == before["cash"]
+    resolved = next(
+        event for event in simulation.get_events("player", 100)
+        if event["event_type"] == "world_opportunity_resolved"
+    )
+    assert resolved["cause_event_ids"] == [decision["id"]]
+
+
 def test_valid_autonomous_work_is_causal_and_idempotent(tmp_path):
     simulation = WorldSimulation(SCENARIO, tmp_path / "world.db")
     simulation.record_dialogue(
@@ -381,6 +544,72 @@ def test_rule_engine_can_simulate_30_days_without_llm(tmp_path):
     assert state["day"] == 31
     assert state["company"]["cash"] == 210000
     assert state["company"]["status"] == "operating"
+
+
+def test_weekly_review_is_public_and_recorded_once_on_day_seven(tmp_path):
+    simulation = WorldSimulation(SCENARIO, tmp_path / "world.db")
+    for _ in range(6):
+        state = simulation.advance_day("player")
+
+    assert state["day"] == 7
+    review = state["latest_weekly_review"]
+    assert review["id"] == "week-1"
+    assert review["week"] == 1
+    assert review["day"] == 7
+    assert set(review["metrics"]) == {
+        "cash", "project_progress", "direction_confidence", "team_morale", "technical_debt",
+    }
+    reviews = [
+        event for event in simulation.get_events("player", 200)
+        if event["event_type"] == "weekly_review_recorded"
+    ]
+    assert len(reviews) == 1
+    assert reviews[0]["payload"]["review"] == review
+
+
+def test_day_fourteen_creates_one_deterministic_ending_and_locks_player_time(tmp_path):
+    simulation = WorldSimulation(SCENARIO, tmp_path / "world.db")
+    for _ in range(13):
+        state = simulation.advance_day("player")
+
+    assert state["day"] == 14
+    ending = state["ending"]
+    assert ending["day"] == 14
+    assert ending["id"] == "unfinished_alive"
+    ending_events = [
+        event for event in simulation.get_events("player", 200)
+        if event["event_type"] == "campaign_ended"
+    ]
+    assert len(ending_events) == 1
+    assert ending_events[0]["payload"]["ending"] == ending
+
+    before = simulation.get_state("player")
+    after = simulation.advance_time("player")
+    assert after["version"] == before["version"]
+    assert after["day"] == before["day"]
+
+    simulation.advance_day("player")
+    ending_events = [
+        event for event in simulation.get_events("player", 200)
+        if event["event_type"] == "campaign_ended"
+    ]
+    assert len(ending_events) == 1
+
+
+def test_cash_failure_creates_runway_ending_immediately(tmp_path):
+    simulation = WorldSimulation(SCENARIO, tmp_path / "world.db")
+    setup_event = simulation._commit(
+        "player", "test_setup", "system", ["团队"], {"summary": "测试现金耗尽"},
+    )
+    raw = simulation.events.get_state("player")
+    raw["company"]["cash"] = 0
+    simulation.events.save_state("player", raw)
+
+    simulation._derive_company_status("player", setup_event["id"])
+    state = simulation.get_state("player")
+    assert state["company"]["status"] == "failed"
+    assert state["ending"]["id"] == "runway_collapsed"
+    assert state["ending"]["key_event_ids"] == [setup_event["id"]]
 
 
 def test_private_observations_and_beliefs_do_not_cross_npc_boundaries(tmp_path):

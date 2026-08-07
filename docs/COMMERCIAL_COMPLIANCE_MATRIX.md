@@ -43,7 +43,7 @@
 | `game/assets/open_source/kenney_roguelike_indoor.png` | Kenney，CC0 1.0 | 通过 | 可用于商业版，保留本地许可证和来源 URL |
 | `game/assets/open_source/kenney_roguelike_characters/` | Kenney，CC0 1.0 | 通过 | 四名角色由本项目生成；保留原图、脚本、许可证和修改记录 |
 | `game/assets/open_source/kenney_audio/interact.ogg` | Kenney，CC0 1.0 | 通过 | 路由到 `UI` 总线，保留来源记录 |
-| `game/assets/open_source/kenney_audio/footstep.ogg` | Kenney，CC0 1.0 | 通过 | 路由到 `SFX` 总线，运行时轻微随机变调 |
+| `game/assets/open_source/kenney_audio/footstep.ogg` | Kenney，CC0 1.0 | 通过 | 路由到 `SFX` 总线；基础增益约 -19 dB，运行时轻微随机音量/变调 |
 | `game/assets/open_source/kenney_audio/local_forecast.mp3` | Kevin MacLeod，CC BY 4.0 | 通过并需署名 | 路由到 `Music` 总线；发行包和商店资料保留规定署名 |
 | `game/assets/generated/ai_startup_office_map.png` | gpt-image-2 生成 | 条件通过 | 保存生成记录；发布前核对账户条款、输入权利和 Steam AI 披露 |
 | 原型角色、音频、室内和 UI 目录 | 上游案例，逐项来源不明 | 已移除 | 门禁禁止目录内重新出现源文件 |

@@ -126,6 +126,7 @@ class FakeAutonomyWorld:
     def __init__(self):
         self.applied = []
         self.started = []
+        self.submitted = []
 
     def get_events(self, *_args):
         return []
@@ -149,6 +150,10 @@ class FakeAutonomyWorld:
     def record_npc_action_started(self, *args, **kwargs):
         self.started.append((args, kwargs))
 
+    def submit_world_proposal(self, *args):
+        self.submitted.append(args)
+        return {"id": 10}
+
 
 class FakeDecisionDialogue:
     def generate_text(self, *_args):
@@ -159,6 +164,11 @@ class FakeDecisionDialogue:
                 "thought_summary": "需要同步风险",
                 "expected_outcome": "明确优先级",
                 "arguments": {},
+                "world_proposal": {
+                    "template_id": "scope_pressure",
+                    "headline": "需求又长了一截",
+                    "summary": "几个要求同时挤进了本周计划。",
+                },
             }
         )
 
@@ -185,6 +195,10 @@ def test_autonomy_service_submits_model_candidate_to_world_rules():
     service.run_day("player", 2)
 
     assert len(world.applied) == 1
+    assert len(world.submitted) == 1
+    assert world.submitted[0][0:2] == ("player", world.applied[0][1])
+    assert world.submitted[0][2]["template_id"] == "scope_pressure"
+    assert world.submitted[0][3] == 9
     assert actions.created == [("player", "张三", "李四")]
     assert world.started[0][1]["cause_event_id"] == 9
 

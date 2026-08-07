@@ -59,6 +59,13 @@ class AutonomyService:
             if not decision_event:
                 log_info(f"第{day}天 {npc_name} 自主决策不满足世界规则，已忽略")
                 return
+            world_proposal = candidate.get("world_proposal")
+            if isinstance(world_proposal, dict) and hasattr(self.world_simulation, "submit_world_proposal"):
+                opportunity_event = self.world_simulation.submit_world_proposal(
+                    player_id, npc_name, world_proposal, decision_event["id"]
+                )
+                if not opportunity_event:
+                    log_info(f"第{day}天 {npc_name} 的世界事件候选未通过规则校验")
             payload = decision_event["payload"]
             if payload["chosen_action"] == "request_meeting":
                 action = self.npc_actions.create_go_to_npc(

@@ -27,9 +27,14 @@ func _ready() -> void:
 	settings_button.tooltip_text = "设置"
 	settings_button.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	settings_button.offset_left = -58
-	settings_button.offset_top = 208
+	settings_button.offset_top = 112
 	settings_button.offset_right = -16
-	settings_button.offset_bottom = 246
+	settings_button.offset_bottom = 150
+	settings_button.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	var viewport_size := screen_root.get_viewport_rect().size
+	var right_edge := minf(viewport_size.x, 1024.0) - 16.0
+	settings_button.position = Vector2(right_edge - 36.0, 112.0)
+	settings_button.size = Vector2(36.0, 36.0)
 	settings_button.add_theme_font_size_override("font_size", 22)
 	VisualTheme.apply_button(settings_button, VisualTheme.TEAL)
 	settings_button.pressed.connect(_toggle_modal)

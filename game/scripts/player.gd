@@ -9,6 +9,7 @@ const CharacterAnimationFactoryScript = preload("res://scripts/character_animati
 
 # 当前可交互的NPC
 var nearby_npc: Node = null
+var nearby_npcs: Array[Node] = []
 
 # 交互状态 (交互时禁用移动)
 var is_interacting: bool = false
@@ -24,6 +25,18 @@ var facing: StringName = &"down"
 
 # 走路音效状态 ⭐ 
 var is_playing_running_sound: bool = false
+var footstep_timer := 0.0
+
+# A softer, less mechanical cadence keeps repeated footsteps from dominating
+# the calm office ambience. Keeping the tuning together here makes the feel
+# easy to adjust without replacing the licensed source asset.
+const FOOTSTEP_BASE_INTERVAL := 0.38
+const FOOTSTEP_MIN_INTERVAL := 0.30
+const FOOTSTEP_MAX_INTERVAL := 0.56
+const FOOTSTEP_PITCH_MIN := 0.985
+const FOOTSTEP_PITCH_MAX := 1.015
+const FOOTSTEP_BASE_GAIN_DB := -18.0
+const FOOTSTEP_GAIN_VARIATION_DB := 1.25
 
 func _ready() -> void:
 	# 添加到player组 (重要!NPC需要通过这个组来识别玩家)
@@ -41,6 +54,10 @@ func _ready() -> void:
 		print("[WARN] 玩家没有InteractSound节点,交互音效已禁用")
 
 	if running_sound:
+		# Keep the source quiet even before the first step is triggered. Runtime
+		# variation is deliberately tiny so repeated steps stay behind the music.
+		running_sound.volume_db = FOOTSTEP_BASE_GAIN_DB
+		running_sound.pitch_scale = 1.0
 		running_sound.finished.connect(_on_running_sound_finished)
 		print("[INFO] 玩家走路音效已启用")
 	else:
@@ -55,11 +72,14 @@ func _ready() -> void:
 func _draw() -> void:
 	# A small pixel-style contact shadow keeps the character grounded on the map.
 	draw_set_transform(Vector2(0, 35), 0.0, Vector2(1.0, 0.42))
-	draw_circle(Vector2.ZERO, 18.0, Color(0.04, 0.07, 0.06, 0.42))
+	draw_circle(Vector2.ZERO, 15.0, Color(0.04, 0.07, 0.06, 0.28))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
-func _physics_process(_delta: float):
+func _physics_process(delta: float):
+	footstep_timer = maxf(footstep_timer - delta, 0.0)
 	z_index = clampi(roundi(global_position.y), 0, 1000)
+	if nearby_npcs.size() > 1:
+		_refresh_nearby_npc()
 	# 如果正在交互,禁用移动
 	if is_interacting:
 		velocity = Vector2.ZERO
@@ -103,6 +123,8 @@ func _play_directional_animation(prefix: StringName) -> void:
 		return
 	var animation := StringName("%s_%s" % [prefix, facing])
 	if animated_sprite.sprite_frames.has_animation(animation):
+		if prefix == &"walk":
+			CharacterAnimationFactoryScript.set_walk_speed(animated_sprite.sprite_frames, animation, speed)
 		animated_sprite.flip_h = false
 		animated_sprite.play(animation)
 
@@ -139,15 +161,38 @@ func interact_with_npc():
 		# 发送信号给对话系统
 		get_tree().call_group("dialogue_system", "start_dialogue", nearby_npc.npc_name)
 
-func set_nearby_npc(npc: Node):
-	"""设置附近的NPC"""
-	nearby_npc = npc
-	if npc != null:
-		print("[INFO] ✅ 进入NPC范围: ", npc.npc_name)
-		Config.log_info("进入NPC范围: " + npc.npc_name)
-	else:
-		print("[INFO] ❌ 离开NPC范围")
-		Config.log_info("离开NPC范围")
+func register_nearby_npc(npc: Node) -> void:
+	if not is_instance_valid(npc) or nearby_npcs.has(npc):
+		return
+	nearby_npcs.append(npc)
+	_refresh_nearby_npc()
+	Config.log_info("进入NPC范围: " + npc.npc_name)
+
+func unregister_nearby_npc(npc: Node) -> void:
+	nearby_npcs.erase(npc)
+	_refresh_nearby_npc()
+	if is_instance_valid(npc):
+		Config.log_info("离开NPC范围: " + npc.npc_name)
+
+func set_nearby_npc(npc: Node) -> void:
+	"""兼容旧调用；新交互区应使用 register/unregister。"""
+	nearby_npcs.clear()
+	if is_instance_valid(npc):
+		nearby_npcs.append(npc)
+	_refresh_nearby_npc()
+
+func _refresh_nearby_npc() -> void:
+	for index in range(nearby_npcs.size() - 1, -1, -1):
+		if not is_instance_valid(nearby_npcs[index]):
+			nearby_npcs.remove_at(index)
+
+	nearby_npc = null
+	var nearest_distance := INF
+	for npc in nearby_npcs:
+		var distance := global_position.distance_squared_to(npc.global_position)
+		if distance < nearest_distance:
+			nearest_distance = distance
+			nearby_npc = npc
 
 func get_nearby_npc() -> Node:
 	"""获取附近的NPC"""
@@ -169,15 +214,16 @@ func update_running_sound(direction: Vector2) -> void:
 	if running_sound == null:
 		return
 
-	# 如果正在移动
 	if direction.length() > 0:
-		# 如果音效还没播放,开始播放
-		if not is_playing_running_sound:
-			running_sound.pitch_scale = randf_range(0.94, 1.06)
+		var cadence := clampf(FOOTSTEP_BASE_INTERVAL * 200.0 / maxf(speed, 1.0), FOOTSTEP_MIN_INTERVAL, FOOTSTEP_MAX_INTERVAL)
+		if footstep_timer <= 0.0 and not running_sound.playing:
+			running_sound.pitch_scale = randf_range(FOOTSTEP_PITCH_MIN, FOOTSTEP_PITCH_MAX)
+			running_sound.volume_db = FOOTSTEP_BASE_GAIN_DB + randf_range(-FOOTSTEP_GAIN_VARIATION_DB, FOOTSTEP_GAIN_VARIATION_DB)
 			running_sound.play()
 			is_playing_running_sound = true
+			footstep_timer = cadence
 	else:
-		# 如果停止移动,停止音效
+		footstep_timer = 0.0
 		stop_running_sound()
 
 # ⭐ 停止走路音效
@@ -186,6 +232,7 @@ func stop_running_sound() -> void:
 	if running_sound and is_playing_running_sound:
 		running_sound.stop()
 		is_playing_running_sound = false
+	footstep_timer = 0.0
 
 func _on_running_sound_finished() -> void:
 	is_playing_running_sound = false

@@ -1,0 +1,86 @@
+@font-face {
+  font-family: 'Fusion Pixel';
+  src: url('../assets/fusion-pixel-12px-proportional-zh_hans.ttf') format('truetype');
+  font-weight: normal;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  /* Game palette — dark office theme */
+  --ai-ink: #101820;
+  --ai-panel: rgba(20, 36, 43, 0.91);
+  --ai-panel-raised: rgba(28, 48, 53, 0.95);
+  --ai-border: #6b8c83;
+  --ai-border-focus: #f2c66d;
+  --ai-text: #edf2e8;
+  --ai-text-muted: #aec0b9;
+
+  /* Semantic state colors */
+  --ai-accent: #f2c66d;
+  --ai-teal: #62c2bd;
+  --ai-orange: #e8a15c;
+  --ai-violet: #bb9fc9;
+  --ai-danger: #e17878;
+  --ai-success: #79d279;
+  --ai-info: #7dc9f2;
+
+  /* Brand-prefixed semantic aliases for head contract */
+  --ai-background: var(--ai-ink);
+  --ai-foreground: var(--ai-text);
+  --ai-card: var(--ai-panel-raised);
+  --ai-card-foreground: var(--ai-text);
+  --ai-popover: var(--ai-panel-raised);
+  --ai-popover-foreground: var(--ai-text);
+  --ai-primary: var(--ai-accent);
+  --ai-primary-foreground: var(--ai-ink);
+  --ai-muted: rgba(107, 140, 131, 0.18);
+  --ai-muted-foreground: var(--ai-text-muted);
+  --ai-border-alias: var(--ai-border);
+  --ai-input: var(--ai-panel-raised);
+  --ai-ring: var(--ai-border-focus);
+
+  /* Spacing tokens */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 24px;
+  --s-6: 32px;
+
+  /* Radius tokens — pixel art: mostly sharp or 2px */
+  --r-xs: 2px;
+  --r-sm: 2px;
+  --r-md: 4px;
+  --r-lg: 8px;
+  --r-pill: 999px;
+
+  /* Border & shadow */
+  --border: 2px solid var(--ai-border);
+  --shadow-1: 0 2px 0 rgba(0, 0, 0, 0.25);
+  --shadow-2: 0 4px 12px rgba(0, 0, 0, 0.35);
+
+  /* Typography */
+  --font-pixel: 'Fusion Pixel', 'ZCOOL KuaiLe', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
+  --font-body: Inter, 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
+}
+
+/* Tailwind semantic aliases */
+@theme inline {
+  --color-background: var(--ai-background);
+  --color-foreground: var(--ai-foreground);
+  --color-card: var(--ai-card);
+  --color-card-foreground: var(--ai-card-foreground);
+  --color-popover: var(--ai-popover);
+  --color-popover-foreground: var(--ai-popover-foreground);
+  --color-primary: var(--ai-primary);
+  --color-primary-foreground: var(--ai-primary-foreground);
+  --color-muted: var(--ai-muted);
+  --color-muted-foreground: var(--ai-muted-foreground);
+  --color-border: var(--ai-border-alias);
+  --color-input: var(--ai-input);
+  --color-ring: var(--ai-ring);
+  --radius-sm: var(--r-sm);
+  --radius-md: var(--r-md);
+  --radius-lg: var(--r-lg);
+}

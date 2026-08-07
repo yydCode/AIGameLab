@@ -33,6 +33,9 @@ class WorldCommandService:
     def resolve_period_action(self, player_id: str, action_id: str) -> Dict:
         return self.world_simulation.resolve_period_action(player_id, action_id)
 
+    def resolve_world_opportunity(self, player_id: str, opportunity_id: str, choice_id: str) -> Dict:
+        return self.world_simulation.resolve_world_opportunity(player_id, opportunity_id, choice_id)
+
     def renegotiate_commitment(
         self, player_id: str, commitment_id: str, change_id: str
     ) -> Dict:

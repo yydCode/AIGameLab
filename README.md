@@ -13,6 +13,7 @@
 - 事件日志、因果链、延迟后果和游戏日推进
 - 上午、下午、傍晚、深夜四个持久时段，以及同步变化的办公室昼夜氛围
 - 公司资金、用户、收入、产品进度和团队状态模拟
+- 模型配置后，NPC 可基于当前认知提出受规则约束的世界机会；玩家的回应通过事件 Reducer 结算
 - NPC 独立目标、精力、压力、工作量、承诺、观察和私有信念
 - 每天按紧迫度调度一名 NPC 进行受约束的自主决策
 - 公司、任务、团队、时间线、设置和 Token HUD
@@ -36,7 +37,7 @@ AIGameLab/
 
 - Python 3.10 或更高版本
 - Godot 4.7.1（项目配置使用 Godot 4.7 的兼容标识）
-- 一个 OpenAI 兼容的聊天模型 API；未完成配置时仍可体验办公室探索、风险处理和时间推进，AI 对话、协作与自主行动会提示配置模型
+- 一个 OpenAI 兼容的聊天模型 API；未完成配置时仍可体验办公室探索、风险处理和时间推进，AI 对话、协作、自主行动与世界机会会提示配置模型
 
 ## 快速开始
 
@@ -111,6 +112,7 @@ git status --short
 - [AI 技术架构](docs/AI_TECHNICAL_ARCHITECTURE.md)
 - [商业合规矩阵](docs/COMMERCIAL_COMPLIANCE_MATRIX.md)
 - [开放世界因果叙事实现方案](docs/OPEN_WORLD_IMPLEMENTATION_PLAN.md)
+- [世界机会系统设计](docs/WORLD_OPPORTUNITIES_DESIGN.md)
 - [第三方素材说明](THIRD_PARTY_ASSETS.md)
 
 ## 来源与许可证

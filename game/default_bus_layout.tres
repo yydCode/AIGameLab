@@ -1,4 +1,8 @@
-[gd_resource type="AudioBusLayout" format=3]
+[gd_resource type="AudioBusLayout" load_steps=2 format=3]
+
+[sub_resource type="AudioEffectLowPassFilter" id="AudioEffectLowPassFilter_sfx"]
+cutoff_hz = 7500.0
+resonance = 0.15
 
 [resource]
 bus/0/name = &"Master"
@@ -19,6 +23,8 @@ bus/2/mute = false
 bus/2/bypass_fx = false
 bus/2/volume_db = 0.0
 bus/2/send = &"Master"
+bus/2/effect/0/effect = SubResource("AudioEffectLowPassFilter_sfx")
+bus/2/effect/0/enabled = true
 bus/3/name = &"UI"
 bus/3/solo = false
 bus/3/mute = false

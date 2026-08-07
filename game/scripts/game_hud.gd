@@ -8,7 +8,7 @@ var toast: Label
 var previous_changes: Array = []
 var screen_root: Control
 var collapse_button: Button
-var collapsed := false
+var collapsed := true
 
 func _ready() -> void:
 	layer = 10
@@ -53,6 +53,12 @@ func _ready() -> void:
 	VisualTheme.apply_heading(toast, 18)
 	toast.visible = false
 	screen_root.add_child(toast)
+	panel.visible = false
+	collapse_button.text = "团"
+	collapse_button.tooltip_text = "展开团队进度"
+	collapse_button.position = Vector2(16, 16)
+	collapse_button.size = Vector2(42, 42)
+	_apply_compact_layout()
 
 func _make_toggle_button(color: Color) -> Button:
 	var button := Button.new()
@@ -61,9 +67,25 @@ func _make_toggle_button(color: Color) -> Button:
 	VisualTheme.apply_hud_toggle(button, color)
 	return button
 
+func _apply_compact_layout() -> void:
+	panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	panel.offset_left = 16
+	panel.offset_top = 64
+	panel.offset_right = 284
+	panel.offset_bottom = 276
+	collapse_button.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	collapse_button.offset_left = 16
+	collapse_button.offset_top = 16
+	collapse_button.offset_right = 52
+	collapse_button.offset_bottom = 52
+	collapse_button.text = "+" if collapsed else "−"
+	collapse_button.tooltip_text = "展开团队进度" if collapsed else "收起团队进度"
+
 func _toggle_panel() -> void:
 	collapsed = not collapsed
 	panel.visible = not collapsed
+	_apply_compact_layout()
+	return
 	if collapsed:
 		collapse_button.text = "团"
 		collapse_button.tooltip_text = "展开团队进度"

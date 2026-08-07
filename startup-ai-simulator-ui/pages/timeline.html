@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="zh-CN" class="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>时间线 | 万物AI模拟器：创业公司</title>
+    <link rel="stylesheet" href="../colors_and_type.css">
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.1/dist/index.global.js"></script>
+    <script src="https://unpkg.com/lucide@1.8.0/dist/umd/lucide.min.js"></script>
+    <style>
+        * { box-sizing: border-box; }
+        html, body { height: 100%; }
+        body { background: var(--ai-ink); color: var(--ai-text); font-family: var(--font-body); overflow: hidden; }
+        h1, h2, h3, h4, .font-pixel { font-family: var(--font-pixel); }
+        .panel { background: var(--ai-panel); border: 2px solid var(--ai-border); border-radius: var(--r-sm); box-shadow: var(--shadow-2); }
+        .panel-raised { background: var(--ai-panel-raised); border: 2px solid var(--ai-border); border-radius: var(--r-sm); box-shadow: var(--shadow-2); }
+        .btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--s-1); padding: var(--s-2) var(--s-3); border: 2px solid transparent; border-radius: var(--r-sm); font-family: var(--font-pixel); font-size: 13px; line-height: 1.2; cursor: pointer; transition: transform .05s, box-shadow .05s; }
+        .btn:active { transform: translateY(2px); box-shadow: none; }
+        .btn-ghost { background: transparent; color: var(--ai-text-muted); border-color: var(--ai-border); }
+        .tag { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border: 1px solid var(--ai-border); border-radius: var(--r-sm); font-size: 12px; color: var(--ai-text-muted); }
+        .office-bg { background: radial-gradient(circle at 50% 30%, rgba(187, 159, 201, .10) 0%, transparent 55%), #0d151b; filter: blur(1px); }
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-thumb { background: var(--ai-border); border-radius: 3px; }
+        .timeline-line { position: absolute; left: 18px; top: 0; bottom: 0; width: 2px; background: var(--ai-border); }
+        .timeline-dot { width: 12px; height: 12px; border-radius: 50%; background: var(--ai-border); border: 2px solid var(--ai-panel-raised); }
+    </style>
+</head>
+<body class="min-h-screen">
+    <div class="fixed inset-0 office-bg"></div>
+    <div class="relative z-10 flex items-center justify-center min-h-screen p-4">
+        <div id="timeline-modal" class="w-full max-w-4xl panel-raised flex flex-col max-h-[90vh]">
+            <div class="flex items-center justify-between p-4 border-b-2 border-[var(--ai-border)]">
+                <div class="flex items-center gap-3">
+                    <i data-lucide="clock" class="w-6 h-6 text-[var(--ai-violet)]"></i>
+                    <h2 class="font-pixel text-xl text-[var(--ai-accent)]">世界时间线</h2>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button class="btn btn-ghost text-xs">只看大事</button>
+                    <button class="btn btn-ghost"><i data-lucide="x" class="w-5 h-5"></i></button>
+                </div>
+            </div>
+            <div class="flex-1 overflow-y-auto p-4">
+                <div class="relative pl-8 space-y-4">
+                    <div class="timeline-line"></div>
+
+                    <div class="relative">
+                        <div class="absolute -left-[26px] top-1 timeline-dot bg-[var(--ai-danger)]"></div>
+                        <div class="panel p-3">
+                            <div class="flex items-center gap-2 mb-1">
+                                <span class="font-pixel text-sm text-[var(--ai-accent)]">#14 第 3 天 · 下午</span>
+                                <span class="tag text-[var(--ai-info)] border-[var(--ai-info)]">system</span>
+                            </div>
+                            <div class="text-sm text-[var(--ai-text)] mb-1">王五的“注册页视觉”承诺逾期。</div>
+                            <div class="text-xs text-[var(--ai-text-muted)]">影响：团队状态 -5，王五压力 +8，技术维护压力 +3</div>
+                            <div class="text-xs text-[var(--ai-text-muted)] mt-1">由记录 #11 引起</div>
+                        </div>
+                    </div>
+
+                    <div class="relative">
+                        <div class="absolute -left-[26px] top-1 timeline-dot bg-[var(--ai-orange)]"></div>
+                        <div class="panel p-3">
+                            <div class="flex items-center gap-2 mb-1">
+                                <span class="font-pixel text-sm text-[var(--ai-accent)]">#13 第 3 天 · 下午</span>
+                                <span class="tag text-[var(--ai-violet)] border-[var(--ai-violet)]">王五</span>
+                            </div>
+                            <div class="text-sm text-[var(--ai-text)] mb-1">王五向张三请求协作，但张三正忙于登录流程重构。</div>
+                            <div class="text-xs text-[var(--ai-text-muted)]">影响：王五压力 +5，张三工作量 +2</div>
+                        </div>
+                    </div>
+
+                    <div class="relative">
+                        <div class="absolute -left-[26px] top-1 timeline-dot bg-[var(--ai-teal)]"></div>
+                        <div class="panel p-3">
+                            <div class="flex items-center gap-2 mb-1">
+                                <span class="font-pixel text-sm text-[var(--ai-accent)]">#12 第 3 天 · 上午</span>
+                                <span class="tag text-[var(--ai-teal)] border-[var(--ai-teal)]">张三</span>
+                            </div>
+                            <div class="text-sm text-[var(--ai-text)] mb-1">张三完成登录流程崩溃修复。</div>
+                            <div class="text-xs text-[var(--ai-text-muted)]">影响：技术维护压力 -12，产品完成度 +8</div>
+                            <div class="text-xs text-[var(--ai-text-muted)] mt-1">由记录 #9 引起</div>
+                        </div>
+                    </div>
+
+                    <div class="relative">
+                        <div class="absolute -left-[26px] top-1 timeline-dot bg-[var(--ai-accent)]"></div>
+                        <div class="panel p-3">
+                            <div class="flex items-center gap-2 mb-1">
+                                <span class="font-pixel text-sm text-[var(--ai-accent)]">#11 第 3 天 · 上午</span>
+                                <span class="tag text-[var(--ai-orange)] border-[var(--ai-orange)]">你</span>
+                            </div>
+                            <div class="text-sm text-[var(--ai-text)] mb-1">你承诺王五会在下午帮他确认接口字段。</div>
+                            <div class="text-xs text-[var(--ai-text-muted)]">影响：王五压力 -3，你的可信度 +1</div>
+                        </div>
+                    </div>
+
+                    <div class="relative">
+                        <div class="absolute -left-[26px] top-1 timeline-dot bg-[var(--ai-info)]"></div>
+                        <div class="panel p-3">
+                            <div class="flex items-center gap-2 mb-1">
+                                <span class="font-pixel text-sm text-[var(--ai-accent)]">#9 第 2 天 · 深夜</span>
+                                <span class="tag text-[var(--ai-teal)] border-[var(--ai-teal)]">张三</span>
+                            </div>
+                            <div class="text-sm text-[var(--ai-text)] mb-1">张三加班修复登录崩溃。</div>
+                            <div class="text-xs text-[var(--ai-text-muted)]">影响：张三精力 -10，技术维护压力 -8</div>
+                        </div>
+                    </div>
+
+                    <div class="relative">
+                        <div class="absolute -left-[26px] top-1 timeline-dot bg-[var(--ai-text-muted)]"></div>
+                        <div class="panel p-3 opacity-70">
+                            <div class="flex items-center gap-2 mb-1">
+                                <span class="font-pixel text-sm text-[var(--ai-text-muted)]">#1 第 1 天 · 上午</span>
+                                <span class="tag">system</span>
+                            </div>
+                            <div class="text-sm text-[var(--ai-text-muted)]">创业团队成立，初始资金 150,000 元。</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <script>lucide.createIcons();</script>
+</body>
+</html>

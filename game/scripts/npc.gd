@@ -28,6 +28,7 @@ var current_dialogue: String = ""
 @onready var interaction_area: Area2D = $InteractionArea
 @onready var name_label: Label = $NameLabel
 @onready var dialogue_label: Label = $DialogueLabel
+@onready var navigation_agent: NavigationAgent2D = $NavigationAgent2D
 
 # 交互提示 (可选节点,如果不存在也不会报错)
 var interaction_hint: Label = null
@@ -44,12 +45,28 @@ var is_collaborating: bool = false  # 是否正在与其他NPC协作
 var spawn_position: Vector2 = Vector2.ZERO  # 出生位置
 var command_action_id: int = -1
 var command_target: Node2D = null
-var command_route: Array[Vector2] = []
 var command_collaborating := false
 var activity_phase := 0.0
 var guidance_active := false
 var facing: StringName = &"down"
 var dialogue_activity_remaining := 0.0
+var navigation_target := Vector2.ZERO
+var has_navigation_target := false
+var navigation_provider: Node = null
+var navigation_path := PackedVector2Array()
+var navigation_path_index := 0
+var navigation_motion_requested := false
+var navigation_move_speed := 0.0
+var stuck_elapsed := 0.0
+var repath_attempts := 0
+var last_progress_position := Vector2.ZERO
+
+const COMMAND_MOVE_SPEED := 120.0
+const NAVIGATION_FOOT_OFFSET := Vector2(0, 27)
+const NAVIGATION_TARGET_REFRESH_DISTANCE := 12.0
+const NAVIGATION_PROGRESS_DISTANCE := 1.0
+const NAVIGATION_STUCK_TIMEOUT := 1.25
+const MAX_REPATH_ATTEMPTS := 3
 
 func _ready() -> void:
 	# 添加到npcs组 ⭐ 
@@ -62,12 +79,17 @@ func _ready() -> void:
 	name_label.offset_top = -66.0
 	name_label.offset_bottom = -42.0
 	name_label.add_theme_font_size_override("font_size", 12)
+	name_label.add_theme_color_override("font_color", Color("f0e7d5"))
 	name_label.add_theme_color_override("font_outline_color", Color("10161d"))
 	name_label.add_theme_constant_override("outline_size", 4)
+	name_label.visible = false
 
 	# 连接交互区域信号
 	interaction_area.body_entered.connect(_on_body_entered)
 	interaction_area.body_exited.connect(_on_body_exited)
+	navigation_agent.velocity_computed.connect(_on_navigation_velocity_computed)
+	navigation_agent.max_speed = maxf(move_speed, COMMAND_MOVE_SPEED)
+	navigation_provider = get_tree().get_first_node_in_group("office_navigation_provider")
 
 	# 初始化对话标签
 	dialogue_label.text = ""
@@ -92,6 +114,7 @@ func _ready() -> void:
 
 	# 记录出生位置 ⭐ 
 	spawn_position = global_position
+	last_progress_position = global_position
 
 	# 初始化巡逻计时器 ⭐ 
 	if wander_enabled:
@@ -102,42 +125,34 @@ func _ready() -> void:
 
 func _on_body_entered(body: Node2D):
 	"""玩家进入交互范围"""
-	print("[DEBUG] NPC ", npc_name, " 检测到物体进入: ", body.name, " 是否在player组: ", body.is_in_group("player"))
-
-	if body.is_in_group("player"):
-		player = body
-		print("[INFO] ✅ 玩家进入NPC范围: ", npc_name)
-
-		if player.has_method("set_nearby_npc"):
-			player.set_nearby_npc(self)
-		else:
-			print("[ERROR] 玩家没有set_nearby_npc方法!")
-
-		# 显示提示
-		show_interaction_hint()
+	if not body.is_in_group("player"):
+		return
+	player = body
+	if player.has_method("register_nearby_npc"):
+		player.register_nearby_npc(self)
+	else:
+		push_warning("玩家缺少 register_nearby_npc 方法")
+	show_interaction_hint()
 
 func _on_body_exited(body: Node2D):
 	"""玩家离开交互范围"""
-	print("[DEBUG] NPC ", npc_name, " 检测到物体离开: ", body.name)
-
-	if body.is_in_group("player"):
-		print("[INFO] ❌ 玩家离开NPC范围: ", npc_name)
-
-		if player != null and player.has_method("set_nearby_npc"):
-			player.set_nearby_npc(null)
-		player = null
-
-		# 隐藏提示
-		hide_interaction_hint()
+	if not body.is_in_group("player"):
+		return
+	if player != null and player.has_method("unregister_nearby_npc"):
+		player.unregister_nearby_npc(self)
+	player = null
+	hide_interaction_hint()
 
 func show_interaction_hint():
 	"""显示交互提示"""
+	name_label.visible = true
 	if interaction_hint:
 		interaction_hint.visible = true
 		print("[INFO] 显示交互提示: ", npc_name)
 
 func hide_interaction_hint():
 	"""隐藏交互提示"""
+	name_label.visible = false
 	if interaction_hint:
 		interaction_hint.visible = false
 		print("[INFO] 隐藏交互提示: ", npc_name)
@@ -179,21 +194,22 @@ func _physics_process(delta: float):
 	z_index = clampi(roundi(global_position.y), 0, 1000)
 	_update_guidance_visual()
 	queue_redraw()
+	navigation_motion_requested = false
 	# A player can remain inside an NPC's interaction area while issuing an
 	# instruction. The command must take precedence so proximity cannot freeze it.
 	if command_target != null:
-		_process_command_movement()
+		_process_command_movement(delta)
 		return
 
 	# 如果正在与玩家交互,停止移动
 	if is_interacting or is_collaborating:
-		velocity = Vector2.ZERO
-		move_and_slide()
+		_stop_navigation_motion()
 		_play_work_animation()
 		return
 
 	# 如果未启用巡逻,不移动
 	if not wander_enabled:
+		_stop_navigation_motion()
 		_play_idle_animation()
 		return
 
@@ -211,20 +227,14 @@ func _physics_process(delta: float):
 		if global_position.distance_to(wander_target) < 10:
 			# 到达目标,停止移动
 			is_wandering = false
-			velocity = Vector2.ZERO
-			move_and_slide()
+			_stop_navigation_motion(true)
 			_play_idle_animation()
 		else:
-			# 继续移动到目标
-			var direction = (wander_target - global_position).normalized()
-			velocity = direction * move_speed
-			move_and_slide()
-			# 更新动画
-			update_animation(direction)
+			_update_navigation_progress(delta, wander_target)
+			_request_navigation_motion(wander_target, move_speed)
 	else:
 		# 停止移动
-		velocity = Vector2.ZERO
-		move_and_slide()
+		_stop_navigation_motion()
 		if dialogue_activity_remaining > 0.0:
 			_play_work_animation()
 		else:
@@ -239,6 +249,9 @@ func choose_new_wander_target():
 		randf_range(0.0, wander_range * 0.55)
 	)
 	wander_target = spawn_position + offset
+	if navigation_provider and navigation_provider.has_method("get_closest_walkable_position"):
+		var target_foot: Vector2 = wander_target + NAVIGATION_FOOT_OFFSET
+		wander_target = navigation_provider.get_closest_walkable_position(target_foot) - NAVIGATION_FOOT_OFFSET
 	is_wandering = true
 
 	Config.log_info("NPC %s 选择新目标: %s" % [npc_name, wander_target])
@@ -262,6 +275,12 @@ func _play_directional_animation(prefix: StringName) -> void:
 		return
 	var animation := StringName("%s_%s" % [prefix, facing])
 	if animated_sprite.sprite_frames.has_animation(animation):
+		if prefix == &"walk":
+			CharacterAnimationFactoryScript.set_walk_speed(
+				animated_sprite.sprite_frames,
+				animation,
+				maxf(velocity.length(), move_speed),
+			)
 		animated_sprite.flip_h = false
 		animated_sprite.play(animation)
 
@@ -274,17 +293,13 @@ func _play_work_animation() -> void:
 func _draw() -> void:
 	# Match the player shadow so all actors share the same ground contact cue.
 	draw_set_transform(Vector2(0, 39), 0.0, Vector2(1.0, 0.42))
-	draw_circle(Vector2.ZERO, 17.0, Color(0.04, 0.07, 0.06, 0.42))
+	draw_circle(Vector2.ZERO, 15.0, Color(0.04, 0.07, 0.06, 0.28))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-	var accent := _role_accent()
-	_draw_role_marker(accent)
-	if is_interacting or is_collaborating or command_target != null or is_wandering:
-		return
-	var alpha := 0.55 + sin(activity_phase * 3.5) * 0.25
-	draw_circle(Vector2(27, -25), 5.0, Color("10161dcc"))
-	draw_circle(Vector2(27, -25), 3.0, Color(accent, alpha))
-	draw_line(Vector2(-16, 39), Vector2(16, 39), Color("10161dcc"), 5.0)
-	draw_line(Vector2(-14, 39), Vector2(-14 + 28.0 * (0.55 + alpha * 0.35), 39), accent, 2.0)
+	if guidance_active:
+		var accent := _role_accent()
+		var alpha := 0.68 + sin(activity_phase * 3.0) * 0.18
+		draw_circle(Vector2(27, -25), 4.0, Color("10161dcc"))
+		draw_circle(Vector2(27, -25), 2.0, Color(accent, alpha))
 
 func _role_accent() -> Color:
 	if "产品" in npc_title:
@@ -316,42 +331,143 @@ func set_interacting(interacting: bool):
 	else:
 		Config.log_info("NPC %s 退出交互状态,恢复移动" % npc_name)
 
-func start_go_to_npc(action: Dictionary, target: Node2D, route: Array[Vector2]) -> void:
+func start_go_to_npc(action: Dictionary, target: Node2D) -> void:
 	command_action_id = int(action.get("id", -1))
 	command_target = target
-	command_route = route.duplicate()
 	is_wandering = false
+	_reset_navigation_progress()
 	update_dialogue("正在去找" + str(action.get("target_npc", "同事")) + "。")
 
 func is_executing_action(action_id: int) -> bool:
 	return command_action_id == action_id and command_target != null
 
-func _process_command_movement() -> void:
+func _process_command_movement(delta: float) -> void:
 	if command_collaborating:
-		velocity = Vector2.ZERO
+		_stop_navigation_motion()
 		_play_work_animation()
 		return
 	var destination := command_target.global_position
-	if not command_route.is_empty():
-		destination = command_route[0]
 	# NPC collision bodies cannot overlap. Treat a nearby colleague as reached
 	# once they are inside natural conversation range rather than forcing overlap.
 	if global_position.distance_to(destination) <= 72.0:
-		if not command_route.is_empty():
-			command_route.pop_front()
-			return
 		if not command_collaborating:
 			_begin_collaboration()
 		return
-	var direction := (destination - global_position).normalized()
-	velocity = direction * maxf(move_speed, 120.0)
+	_update_navigation_progress(delta, destination)
+	_request_navigation_motion(destination, maxf(move_speed, COMMAND_MOVE_SPEED))
+
+func _request_navigation_motion(target_body_position: Vector2, speed: float) -> void:
+	if navigation_provider == null:
+		navigation_provider = get_tree().get_first_node_in_group("office_navigation_provider")
+	if navigation_provider == null:
+		velocity = Vector2.ZERO
+		return
+	if not has_navigation_target or navigation_target.distance_to(target_body_position) > NAVIGATION_TARGET_REFRESH_DISTANCE:
+		navigation_target = target_body_position
+		has_navigation_target = true
+		_refresh_navigation_path(target_body_position)
+	while (
+		navigation_path_index < navigation_path.size()
+		and (global_position + NAVIGATION_FOOT_OFFSET).distance_to(navigation_path[navigation_path_index])
+		<= navigation_agent.path_desired_distance
+	):
+		navigation_path_index += 1
+	if navigation_path_index >= navigation_path.size():
+		velocity = Vector2.ZERO
+		return
+	var next_path_position: Vector2 = navigation_path[navigation_path_index]
+	var direction: Vector2 = (global_position + NAVIGATION_FOOT_OFFSET).direction_to(next_path_position)
+	if direction.is_zero_approx():
+		velocity = Vector2.ZERO
+		return
+	navigation_motion_requested = true
+	navigation_move_speed = speed
+	navigation_agent.max_speed = speed
+	var desired_velocity: Vector2 = _apply_local_avoidance(direction * speed, speed)
+	if navigation_agent.avoidance_enabled:
+		navigation_agent.velocity = desired_velocity
+	else:
+		_on_navigation_velocity_computed(desired_velocity)
+
+func _apply_local_avoidance(desired_velocity: Vector2, speed: float) -> Vector2:
+	var adjusted := desired_velocity
+	for other in get_tree().get_nodes_in_group("npcs"):
+		if other == self or not other is Node2D:
+			continue
+		var offset: Vector2 = global_position - other.global_position
+		var distance := offset.length()
+		if distance <= 0.001 or distance >= 44.0:
+			continue
+		var separation_strength := (44.0 - distance) / 44.0
+		adjusted += offset / distance * speed * separation_strength * 0.85
+	return adjusted.limit_length(speed)
+
+func _refresh_navigation_path(target_body_position: Vector2) -> void:
+	navigation_path = PackedVector2Array()
+	navigation_path_index = 0
+	if navigation_provider == null or not navigation_provider.has_method("get_navigation_path"):
+		return
+	var path_variant: Variant = navigation_provider.get_navigation_path(
+		global_position + NAVIGATION_FOOT_OFFSET,
+		target_body_position + NAVIGATION_FOOT_OFFSET,
+	)
+	if path_variant is PackedVector2Array:
+		navigation_path = path_variant
+
+func _on_navigation_velocity_computed(safe_velocity: Vector2) -> void:
+	if not navigation_motion_requested:
+		velocity = Vector2.ZERO
+		return
+	velocity = safe_velocity.limit_length(navigation_move_speed)
 	move_and_slide()
-	update_animation(direction)
+	if velocity.is_zero_approx():
+		_play_idle_animation()
+	else:
+		update_animation(velocity.normalized())
+
+func _stop_navigation_motion(reset_target: bool = false) -> void:
+	navigation_motion_requested = false
+	velocity = Vector2.ZERO
+	if navigation_agent.avoidance_enabled:
+		navigation_agent.velocity = Vector2.ZERO
+	if reset_target:
+		has_navigation_target = false
+		navigation_path = PackedVector2Array()
+		navigation_path_index = 0
+
+func _update_navigation_progress(delta: float, destination: Vector2) -> void:
+	if global_position.distance_to(last_progress_position) >= NAVIGATION_PROGRESS_DISTANCE:
+		last_progress_position = global_position
+		stuck_elapsed = 0.0
+		repath_attempts = 0
+		return
+	stuck_elapsed += delta
+	if stuck_elapsed < NAVIGATION_STUCK_TIMEOUT:
+		return
+	stuck_elapsed = 0.0
+	repath_attempts += 1
+	has_navigation_target = false
+	navigation_path = PackedVector2Array()
+	navigation_path_index = 0
+	if repath_attempts <= MAX_REPATH_ATTEMPTS:
+		Config.log_info("NPC %s 卡住，重新规划路径 %d/%d" % [npc_name, repath_attempts, MAX_REPATH_ATTEMPTS])
+		return
+	# Keep the action alive, but reset local avoidance so a temporary crowd jam can clear.
+	repath_attempts = 0
+	navigation_agent.set_velocity_forced(Vector2.ZERO)
+	navigation_target = destination
+
+func _reset_navigation_progress() -> void:
+	stuck_elapsed = 0.0
+	repath_attempts = 0
+	last_progress_position = global_position
+	has_navigation_target = false
+	navigation_path = PackedVector2Array()
+	navigation_path_index = 0
 
 func _begin_collaboration() -> void:
 	command_collaborating = true
-	velocity = Vector2.ZERO
-	move_and_slide()
+	_stop_navigation_motion(true)
 	set_collaborating(true)
 	if command_target and command_target.has_method("set_collaborating"):
 		command_target.set_collaborating(true)
@@ -389,6 +505,7 @@ func _finish_collaboration() -> void:
 	command_action_id = -1
 	command_target = null
 	command_collaborating = false
+	_reset_navigation_progress()
 	command_action_completed.emit(completed_id)
 
 func _collaboration_line(dialogue: Array, speaker: String) -> String:

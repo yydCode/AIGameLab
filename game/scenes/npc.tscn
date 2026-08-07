@@ -1,26 +1,50 @@
-[gd_scene load_steps=5 format=3 uid="uid://dxcvuxgvdsx7"]
+[gd_scene load_steps=7 format=3 uid="uid://dxcvuxgvdsx7"]
 
 [ext_resource type="Script" uid="uid://cedfqqodwcl2a" path="res://scripts/npc.gd" id="1_npc"]
-[ext_resource type="Texture2D" path="res://assets/open_source/lpc_office_characters/zhang.png" id="2_character"]
+[ext_resource type="Texture2D" path="res://assets/open_source/lpc_office_characters/zhang_v3.png" id="2_character"]
+[ext_resource type="Shader" path="res://shaders/character_atmosphere.gdshader" id="3_character_shader"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_body"]
-size = Vector2(24, 30)
+size = Vector2(18, 12)
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_interaction"]
 size = Vector2(65, 86)
 
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_character"]
+shader = ExtResource("3_character_shader")
+
 [node name="NPC" type="CharacterBody2D"]
+collision_layer = 4
+collision_mask = 7
+motion_mode = 1
 script = ExtResource("1_npc")
 character_texture = ExtResource("2_character")
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="."]
-position = Vector2(0, 14)
+position = Vector2(0, 27)
 shape = SubResource("RectangleShape2D_body")
+
+[node name="NavigationAgent2D" type="NavigationAgent2D" parent="."]
+path_desired_distance = 7.0
+target_desired_distance = 10.0
+path_max_distance = 24.0
+radius = 9.0
+neighbor_distance = 72.0
+max_neighbors = 8
+time_horizon_agents = 0.7
+max_speed = 140.0
+avoidance_enabled = false
+simplify_path = true
+simplify_epsilon = 2.0
 
 [node name="AnimatedSprite2D" type="AnimatedSprite2D" parent="."]
 scale = Vector2(1.25, 1.25)
+material = SubResource("ShaderMaterial_character")
 
 [node name="InteractionArea" type="Area2D" parent="."]
+collision_layer = 8
+collision_mask = 2
+monitorable = false
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="InteractionArea"]
 position = Vector2(-0.5, 0)
@@ -31,7 +55,7 @@ offset_left = -20.0
 offset_top = -58.0
 offset_right = 20.0
 offset_bottom = -35.0
-theme_override_colors/font_color = Color(1, 1, 0.3764706, 1)
+theme_override_colors/font_color = Color(0.9411765, 0.9058824, 0.8352941, 1)
 text = "张三"
 horizontal_alignment = 1
 
@@ -43,3 +67,15 @@ offset_right = 122.0
 offset_bottom = 30.0
 theme_override_font_sizes/font_size = 14
 autowrap_mode = 2
+
+[node name="InteractionHint" type="Label" parent="."]
+visible = false
+offset_left = -54.0
+offset_top = -88.0
+offset_right = 54.0
+offset_bottom = -66.0
+theme_override_colors/font_color = Color(0.9411765, 0.9058824, 0.8352941, 1)
+theme_override_colors/font_outline_color = Color(0.0627451, 0.0862745, 0.1137255, 1)
+theme_override_constants/outline_size = 4
+theme_override_font_sizes/font_size = 12
+horizontal_alignment = 1

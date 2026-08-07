@@ -414,6 +414,39 @@ async def resolve_world_period_action(action_id: str, request: dict):
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
+@app.post("/world/goal-opportunities/{opportunity_id}/resolve")
+async def resolve_world_goal_opportunity(opportunity_id: str, request: dict):
+    """Resolve one public goal milestone choice without requiring a model."""
+    player_id = str(request.get("player_id", "player"))
+    choice_id = str(request.get("choice_id", ""))
+    npc_mgr, _ = get_managers()
+    try:
+        return await asyncio.to_thread(
+            npc_mgr.resolve_world_goal_opportunity,
+            player_id,
+            opportunity_id,
+            choice_id,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/world/opportunities/{opportunity_id}/resolve")
+async def resolve_world_opportunity(opportunity_id: str, request: dict):
+    """Resolve a model-proposed opportunity using only local rule effects."""
+    player_id = str(request.get("player_id", "player"))
+    choice_id = str(request.get("choice_id", ""))
+    npc_mgr, _ = get_managers()
+    try:
+        return await asyncio.to_thread(
+            npc_mgr.resolve_world_opportunity,
+            player_id,
+            opportunity_id,
+            choice_id,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
 
 @app.post("/world/commitments/{commitment_id}/renegotiate")
 async def renegotiate_world_commitment(commitment_id: str, request: dict):

@@ -1,0 +1,101 @@
+{
+  "project": {
+    "name": "万物AI模拟器：创业公司 UI设计",
+    "description": "《万物AI模拟器：创业公司》的游戏界面 UI 设计稿，覆盖主游戏 HUD、AI 对话、风险板、团队与公司状态、时段行动、承诺账本和时间线等核心界面。",
+    "resolvedLane": "free_exploration",
+    "intentProfile": {
+      "caseFamily": "free_exploration",
+      "surface": "page",
+      "routingReason": "Open-ended game UI mockup design with no active Design Library and no restoration target; pixel-art office startup theme."
+    },
+    "selectedIntentWorkflowRead": true,
+    "contextReadScope": {
+      "mainAgent": {
+        "forbiddenReads": ["other intent-workflows/**", "Sub-Agent implementation files before dispatch"]
+      },
+      "pageSubAgent": {
+        "allowedReads": ["current lane page runtime guide", "current lane dispatch contract excerpt", "current Page Packet", "supplementaryReads[] only"],
+        "forbiddenReads": ["SKILL.md full re-read", "other intent-workflows/**", "full runtime-orchestration-summary.json unless explicitly sliced"]
+      },
+      "readScopeLedgerWriter": "shared-runtime/deterministic-tooling/build-page-dispatch-manifest.mjs"
+    },
+    "contextRequirementsLoaded": [
+      {"path": "shared-runtime/runtime-boundaries/lane-runtime-contracts.md", "readStatus": "loaded", "bodyRead": true},
+      {"path": "shared-runtime/agent-dispatch-runtime/lane-dispatch-index.md", "readStatus": "loaded", "bodyRead": true},
+      {"path": "delivery-quality/page-rendering-quality-gate.md", "readStatus": "loaded", "bodyRead": true},
+      {"path": "delivery-quality/design-artifact-validation.md", "readStatus": "loaded", "bodyRead": true},
+      {"path": "delivery-quality/delivery-evidence-contract.md", "readStatus": "loaded", "bodyRead": true},
+      {"path": "visual-experience/visual-experience-guidelines.md", "readStatus": "loaded", "bodyRead": true}
+    ],
+    "validationRunDiscipline": {
+      "maxFullValidationRuns": 2,
+      "softWarningsTriggerRepair": false,
+      "blockingRepairMode": "targeted-once",
+      "forbiddenRepairTriggers": ["soft-warning-only", "provenance-warning-only", "style-warning-only"]
+    },
+    "lowValueCallWatchdog": {
+      "applies": true,
+      "noProgressSignals": ["no_tool_call", "no_artifact_diff", "no_structured_decision"],
+      "noProgressNextAction": "enter_readiness_or_blocked_summary"
+    },
+    "creativeRecipe": {
+      "businessTone": "像素风创业办公室模拟，轻松荒诞与真实职场代价并存",
+      "layoutArchetype": "深色游戏 HUD + 模态面板；顶部工具栏承载核心动词，左右侧可收起信息抽屉，中央保留办公场景与对话",
+      "visualSignature": "暗青底色、低圆角像素面板、金色强调、状态色按语义区分（青/橙/紫/红）",
+      "densityTarget": "dense",
+      "avoidOneThing": "避免彩虹渐变和卡通 emoji 图标，保持工作化、可扫描的游戏界面气质"
+    },
+    "styleContinuityAnchors": [
+      "暗青色背景 #101820 与半透明面板 #14242b",
+      "金色 ACCENT #f2c66d 作为标题与高亮",
+      "Fusion Pixel 12px 像素字体作为标题与标签",
+      "低圆角（2px）与 2px 描边",
+      "状态语义色：teal、orange、violet、danger"
+    ],
+    "pageCompletenessGate": {
+      "expectedPages": ["main-gameplay", "dialogue", "risk-board", "team-status", "period-action", "commitments", "timeline"],
+      "requiredStates": ["collapsed", "expanded"],
+      "requiredInteractions": ["toggle-panel", "open-modal", "close-modal", "advance-time"],
+      "requiredNavigation": [],
+      "missingAllowed": []
+    },
+    "defaultDeliverableVisibility": {
+      "applies": true,
+      "requiredVisibleRegions": [
+        {"htmlSrc": "pages/main-gameplay.html", "selector": "#top-toolbar", "label": "顶部时段与决策工具栏", "source": "game core loop"},
+        {"htmlSrc": "pages/main-gameplay.html", "selector": "#left-team-panel", "label": "左侧团队进度抽屉", "source": "game core loop"},
+        {"htmlSrc": "pages/main-gameplay.html", "selector": "#right-company-panel", "label": "右侧公司状态抽屉", "source": "game core loop"},
+        {"htmlSrc": "pages/dialogue.html", "selector": "#dialogue-panel", "label": "NPC 对话面板", "source": "AI dialogue core verb"},
+        {"htmlSrc": "pages/risk-board.html", "selector": "#risk-board-modal", "label": "风险板模态", "source": "attention points game loop"}
+      ],
+      "hiddenAllowed": []
+    },
+    "dispatchPreflightManifest": [],
+    "expectedDispatches": [
+      {"page": "main-gameplay", "status": "completed", "changedFiles": ["pages/main-gameplay.html"]},
+      {"page": "dialogue", "status": "completed", "changedFiles": ["pages/dialogue.html"]},
+      {"page": "risk-board", "status": "completed", "changedFiles": ["pages/risk-board.html"]},
+      {"page": "team-status", "status": "completed", "changedFiles": ["pages/team-status.html"]},
+      {"page": "period-action", "status": "completed", "changedFiles": ["pages/period-action.html"]},
+      {"page": "commitments", "status": "completed", "changedFiles": ["pages/commitments.html"]},
+      {"page": "timeline", "status": "completed", "changedFiles": ["pages/timeline.html"]}
+    ],
+    "cssPreflightEvidence": {
+      "script": "shared-runtime/deterministic-tooling/apply-html-head-contract.mjs",
+      "exitCode": 0,
+      "preflightHtml": ".preflight/preflight.html",
+      "colorsAndTypeCss": "colors_and_type.css"
+    },
+    "validationHistory": [],
+    "wiringRegistrationEvidence": null
+  },
+  "pages": [
+    {"id": "main-gameplay", "name": "主游戏 HUD", "htmlSrc": "pages/main-gameplay.html"},
+    {"id": "dialogue", "name": "AI 对话面板", "htmlSrc": "pages/dialogue.html"},
+    {"id": "risk-board", "name": "风险板", "htmlSrc": "pages/risk-board.html"},
+    {"id": "team-status", "name": "团队状态", "htmlSrc": "pages/team-status.html"},
+    {"id": "period-action", "name": "时段行动", "htmlSrc": "pages/period-action.html"},
+    {"id": "commitments", "name": "团队承诺", "htmlSrc": "pages/commitments.html"},
+    {"id": "timeline", "name": "时间线", "htmlSrc": "pages/timeline.html"}
+  ]
+}

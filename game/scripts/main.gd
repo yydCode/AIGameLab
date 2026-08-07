@@ -32,6 +32,8 @@ func _ready():
 	print("[INFO] 主场景初始化")
 	if background_music.stream is AudioStreamMP3:
 		background_music.stream.loop = true
+	elif background_music.stream is AudioStreamOggVorbis:
+		background_music.stream.loop = true
 	day_night_controller = DayNightController.new()
 	add_child(day_night_controller)
 	game_hud = GameHUD.new()
@@ -176,31 +178,7 @@ func _on_npc_action_received(action: Dictionary):
 		# the colleague at their current position until the short meeting ends.
 		if target.has_method("set_collaborating"):
 			target.set_collaborating(true)
-		actor.start_go_to_npc(action, target, _route_between(actor.global_position, target.global_position))
-
-func _route_between(origin: Vector2, destination: Vector2) -> Array[Vector2]:
-	var origin_gate := _office_gate(origin)
-	var destination_gate := _office_gate(destination)
-	if origin_gate == destination_gate:
-		return []
-	var route: Array[Vector2] = []
-	if origin_gate != Vector2.ZERO:
-		route.append(origin_gate)
-	route.append(Vector2(640, 340))
-	if destination_gate != Vector2.ZERO:
-		route.append(destination_gate)
-	return route
-
-func _office_gate(point: Vector2) -> Vector2:
-	if point.x < 560.0 and point.y < 310.0:
-		return Vector2(520, 300)
-	if point.x > 700.0 and point.y < 310.0:
-		return Vector2(760, 300)
-	if point.x < 430.0 and point.y > 310.0:
-		return Vector2(420, 480)
-	if point.x > 850.0 and point.y > 310.0:
-		return Vector2(850, 480)
-	return Vector2.ZERO
+		actor.start_go_to_npc(action, target)
 
 func _on_npc_action_completed(action_id: int):
 	if api_client and action_id > 0:

@@ -14,13 +14,14 @@
 
 ## Universal LPC Office Characters
 
-- 使用文件：`game/assets/open_source/lpc_office_characters/player.png`、`zhang.png`、`li.png`、`wang.png`
+- 使用文件：`game/assets/open_source/lpc_office_characters/player_v3.png`、`zhang_v3.png`、`li_v3.png`、`wang_v3.png`；原始组合图集和 `art_sources/lpc_office_characters/` 作为可复现构建输入保留
 - 上游项目：https://github.com/LiberatedPixelCup/Universal-LPC-Spritesheet-Character-Generator
 - 使用快照：https://github.com/sanderfrenken/Universal-LPC-Spritesheet-Character-Generator
 - 作者：Liberated Pixel Cup、OpenGameArt 社区作者及 `CREDITS.csv.txt` 中列出的各图层贡献者
 - 许可证：各图层许可证见 `game/assets/open_source/lpc_office_characters/CREDITS.csv.txt`；本项目组合图集按共同兼容的 CC BY-SA 3.0 分发
 - 本地许可证：`cc-by-sa-3_0.txt`、`gpl-3_0.txt`、`LICENSE`
-- 修改：组合身体、发型、职业上装、裤装和鞋子；不重采样地提取四方向 9 帧行走、四方向 7 帧工作/交流和 6 帧反馈动作，打包为 `576x576` 图集
+- 修改：使用较瘦的 teen 身体、独立不透明人类头部、自然色眼睛、眉毛和单像素鼻部细节，组合现代 T 恤、开衫、长裤和便鞋；不重采样地提取四方向 9 帧行走、四方向 7 帧工作/交流和 6 帧反馈动作，打包为 `576x576` 图集
+- 复现：`scripts/build_lpc_office_characters.py`
 - 图集结构与具体组合：`game/assets/open_source/lpc_office_characters/README.md`
 - 署名要求：发行包必须保留本目录的 `CREDITS.csv.txt` 与许可证文件，并在游戏鸣谢中列出 Universal LPC Spritesheet Character Generator 与 LPC/OpenGameArt contributors
 
@@ -89,3 +90,14 @@
 ## 已移除内容
 
 2026-08-07 已删除原型中的 `game/assets/characters/`、`game/assets/audio/`、`game/assets/interiors/` 和 `game/assets/ui/`。这些文件来源未逐项证明，不得重新进入发行候选。没有本地许可证记录的 `game/addons/godot_mcp/` 开发插件也已从项目配置和仓库工作树移除。
+
+## Apple Cider
+
+- 使用文件：`game/assets/open_source/kenney_audio/apple_cider.ogg`
+- 曲名：Apple Cider
+- 作者：Zane Little Music
+- 官方来源：https://opengameart.org/content/apple-cider
+- 原始文件：https://opengameart.org/sites/default/files/apple_cider.ogg
+- 许可证：CC0 1.0 Universal
+- 修改：未修改；Godot 在运行时启用循环播放
+- 用途：主场景治愈、舒适风格背景音乐

@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="zh-CN" class="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>主界面 | 万物AI模拟器：创业公司</title>
+    <link rel="stylesheet" href="../colors_and_type.css">
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.1/dist/index.global.js"></script>
+    <script src="https://unpkg.com/lucide@1.8.0/dist/umd/lucide.min.js"></script>
+    <style>
+        * { box-sizing: border-box; }
+        html, body { height: 100%; }
+        body { background: var(--ai-ink); color: var(--ai-text); font-family: var(--font-body); overflow: hidden; }
+        h1, h2, h3, h4, .font-pixel { font-family: var(--font-pixel); }
+        .panel { background: var(--ai-panel); border: 2px solid var(--ai-border); border-radius: var(--r-sm); box-shadow: var(--shadow-2); }
+        .panel-raised { background: var(--ai-panel-raised); border: 2px solid var(--ai-border); border-radius: var(--r-sm); box-shadow: var(--shadow-2); }
+        .btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--s-1); padding: var(--s-2) var(--s-3); border: 2px solid transparent; border-radius: var(--r-sm); font-family: var(--font-pixel); font-size: 13px; line-height: 1.2; cursor: pointer; transition: transform .05s, box-shadow .05s; }
+        .btn:active { transform: translateY(2px); box-shadow: none; }
+        .btn-teal { background: rgba(98, 194, 189, .18); color: var(--ai-teal); border-color: var(--ai-teal); }
+        .btn-orange { background: rgba(232, 161, 92, .16); color: var(--ai-orange); border-color: var(--ai-orange); }
+        .btn-violet { background: rgba(187, 159, 201, .16); color: var(--ai-violet); border-color: var(--ai-violet); }
+        .btn-accent { background: var(--ai-accent); color: var(--ai-ink); border-color: var(--ai-accent); box-shadow: var(--shadow-1); }
+        .btn-ghost { background: transparent; color: var(--ai-text-muted); border-color: var(--ai-border); }
+        .btn-ghost:hover { color: var(--ai-text); border-color: var(--ai-border-focus); }
+        .tag { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border: 1px solid var(--ai-border); border-radius: var(--r-sm); font-size: 12px; color: var(--ai-text-muted); }
+        .stat-label { color: var(--ai-text-muted); font-size: 12px; }
+        .stat-value { font-family: var(--font-pixel); font-size: 14px; }
+        .meter { height: 6px; background: rgba(107, 140, 131, .25); border-radius: 2px; overflow: hidden; }
+        .meter > i { display: block; height: 100%; border-radius: 2px; }
+        .office-floor { background: radial-gradient(circle at 50% 30%, rgba(98, 194, 189, .10) 0%, transparent 60%), #0d151b; }
+        .npc-dot { width: 44px; height: 44px; background: var(--ai-panel-raised); border: 2px solid var(--ai-border); border-radius: 4px; display: grid; place-items: center; color: var(--ai-text-muted); }
+        .npc-dot.active { border-color: var(--ai-accent); color: var(--ai-accent); box-shadow: 0 0 0 2px rgba(242, 198, 109, .25); }
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-thumb { background: var(--ai-border); border-radius: 3px; }
+    </style>
+</head>
+<body class="min-h-screen">
+    <div class="flex flex-col h-screen">
+        <!-- 顶部工具栏 -->
+        <header id="top-toolbar" class="shrink-0 flex items-center gap-3 px-4 py-2 border-b-2 border-[var(--ai-border)] bg-[var(--ai-panel)]">
+            <div class="flex items-center gap-3 min-w-[200px]">
+                <span class="font-pixel text-lg text-[var(--ai-accent)]">第 3 天 · 下午 14:00</span>
+                <span class="tag"><i data-lucide="building-2" class="w-3 h-3"></i>创业团队 · 正常运营</span>
+            </div>
+            <div class="flex-1 flex items-center justify-center gap-2">
+                <button class="btn btn-teal" onclick="togglePanel('left-team-panel')"><i data-lucide="users" class="w-4 h-4"></i>团队</button>
+                <button class="btn btn-orange"><i data-lucide="alert-triangle" class="w-4 h-4"></i>风险 2</button>
+                <button class="btn btn-accent"><i data-lucide="zap" class="w-4 h-4"></i>行动</button>
+                <button class="btn btn-teal"><i data-lucide="check-square" class="w-4 h-4"></i>承诺 3</button>
+                <button class="btn btn-violet"><i data-lucide="clock" class="w-4 h-4"></i>时间线</button>
+            </div>
+            <div class="flex items-center gap-3 min-w-[180px] justify-end">
+                <span class="tag">关注 2/2</span>
+                <button class="btn btn-accent"><i data-lucide="arrow-right" class="w-4 h-4"></i>到傍晚</button>
+            </div>
+        </header>
+
+        <div class="flex flex-1 overflow-hidden">
+            <!-- 左侧团队面板 -->
+            <aside id="left-team-panel" class="w-[280px] panel-raised border-r-2 border-[var(--ai-border)] flex flex-col transition-all duration-200">
+                <div class="flex items-center justify-between p-3 border-b-2 border-[var(--ai-border)]">
+                    <h2 class="font-pixel text-base text-[var(--ai-accent)]">团队</h2>
+                    <button class="btn btn-ghost" onclick="togglePanel('left-team-panel')"><i data-lucide="panel-left-close" class="w-4 h-4"></i></button>
+                </div>
+                <div class="flex-1 overflow-y-auto p-3 space-y-3">
+                    <!-- 成员 1 -->
+                    <div class="panel p-3 space-y-2">
+                        <div class="flex items-center justify-between">
+                            <span class="font-pixel text-sm text-[var(--ai-teal)]">张三</span>
+                            <span class="tag text-[var(--ai-teal)] border-[var(--ai-teal)]">工程师</span>
+                        </div>
+                        <div class="text-xs text-[var(--ai-text-muted)]">专注 · 目标：把登录流程跑通</div>
+                        <div class="space-y-1">
+                            <div class="flex justify-between text-xs"><span class="stat-label">精力</span><span class="stat-value text-[var(--ai-success)]">72</span></div>
+                            <div class="meter"><i class="bg-[var(--ai-success)]" style="width:72%"></i></div>
+                        </div>
+                        <div class="space-y-1">
+                            <div class="flex justify-between text-xs"><span class="stat-label">压力</span><span class="stat-value text-[var(--ai-danger)]">45</span></div>
+                            <div class="meter"><i class="bg-[var(--ai-danger)]" style="width:45%"></i></div>
+                        </div>
+                        <div class="space-y-1">
+                            <div class="flex justify-between text-xs"><span class="stat-label">工作量</span><span class="stat-value text-[var(--ai-info)]">68</span></div>
+                            <div class="meter"><i class="bg-[var(--ai-info)]" style="width:68%"></i></div>
+                        </div>
+                        <div class="text-xs text-[var(--ai-text-muted)] pt-1">最近：在茶水间和白板前自言自语</div>
+                    </div>
+                    <!-- 成员 2 -->
+                    <div class="panel p-3 space-y-2">
+                        <div class="flex items-center justify-between">
+                            <span class="font-pixel text-sm text-[var(--ai-orange)]">李四</span>
+                            <span class="tag text-[var(--ai-orange)] border-[var(--ai-orange)]">产品</span>
+                        </div>
+                        <div class="text-xs text-[var(--ai-text-muted)]">平稳 · 目标：整理本周用户访谈</div>
+                        <div class="space-y-1">
+                            <div class="flex justify-between text-xs"><span class="stat-label">精力</span><span class="stat-value text-[var(--ai-success)]">58</span></div>
+                            <div class="meter"><i class="bg-[var(--ai-success)]" style="width:58%"></i></div>
+                        </div>
+                        <div class="space-y-1">
+                            <div class="flex justify-between text-xs"><span class="stat-label">压力</span><span class="stat-value text-[var(--ai-orange)]">61</span></div>
+                            <div class="meter"><i class="bg-[var(--ai-orange)]" style="width:61%"></i></div>
+                        </div>
+                        <div class="space-y-1">
+                            <div class="flex justify-between text-xs"><span class="stat-label">工作量</span><span class="stat-value text-[var(--ai-info)]">55</span></div>
+                            <div class="meter"><i class="bg-[var(--ai-info)]" style="width:55%"></i></div>
+                        </div>
+                        <div class="text-xs text-[var(--ai-text-muted)] pt-1">答应要做：整理访谈纪要</div>
+                    </div>
+                    <!-- 成员 3 -->
+                    <div class="panel p-3 space-y-2">
+                        <div class="flex items-center justify-between">
+                            <span class="font-pixel text-sm text-[var(--ai-violet)]">王五</span>
+                            <span class="tag text-[var(--ai-violet)] border-[var(--ai-violet)]">设计</span>
+                        </div>
+                        <div class="text-xs text-[var(--ai-text-muted)]">紧张 · 目标：完成注册页视觉</div>
+                        <div class="space-y-1">
+                            <div class="flex justify-between text-xs"><span class="stat-label">精力</span><span class="stat-value text-[var(--ai-orange)]">41</span></div>
+                            <div class="meter"><i class="bg-[var(--ai-orange)]" style="width:41%"></i></div>
+                        </div>
+                        <div class="space-y-1">
+                            <div class="flex justify-between text-xs"><span class="stat-label">压力</span><span class="stat-value text-[var(--ai-danger)]">78</span></div>
+                            <div class="meter"><i class="bg-[var(--ai-danger)]" style="width:78%"></i></div>
+                        </div>
+                        <div class="space-y-1">
+                            <div class="flex justify-between text-xs"><span class="stat-label">工作量</span><span class="stat-value text-[var(--ai-info)]">82</span></div>
+                            <div class="meter"><i class="bg-[var(--ai-info)]" style="width:82%"></i></div>
+                        </div>
+                        <div class="text-xs text-[var(--ai-text-muted)] pt-1">最近：向张三请求协作</div>
+                    </div>
+                    <div class="pt-2 border-t-2 border-[var(--ai-border)]">
+                        <div class="font-pixel text-xs text-[var(--ai-accent)] mb-2">协作关系</div>
+                        <div class="text-xs text-[var(--ai-text-muted)] space-y-1">
+                            <div class="flex justify-between"><span>张三 ↔ 李四</span><span class="text-[var(--ai-teal)]">相互信任</span></div>
+                            <div class="flex justify-between"><span>张三 ↔ 王五</span><span class="text-[var(--ai-text)]">正常协作</span></div>
+                            <div class="flex justify-between"><span>李四 ↔ 王五</span><span class="text-[var(--ai-orange)]">存在分歧</span></div>
+                        </div>
+                    </div>
+                </div>
+            </aside>
+
+            <!-- 中央办公场景 -->
+            <main class="flex-1 office-floor relative flex flex-col min-w-0">
+                <div class="absolute inset-0 opacity-30 pointer-events-none" style="background-image: repeating-linear-gradient(0deg, transparent, transparent 31px, rgba(107,140,131,.10) 32px), repeating-linear-gradient(90deg, transparent, transparent 31px, rgba(107,140,131,.10) 32px);"></div>
+                <div class="relative z-10 flex-1 p-6 flex items-center justify-center">
+                    <div class="relative w-full max-w-3xl aspect-video panel p-4 flex items-center justify-around">
+                        <div class="absolute top-3 left-3 text-xs text-[var(--ai-text-muted)]">办公室 · 下午</div>
+                        <!-- 工位 -->
+                        <div class="flex flex-col items-center gap-2">
+                            <div class="npc-dot active"><i data-lucide="cpu" class="w-6 h-6"></i></div>
+                            <span class="font-pixel text-xs text-[var(--ai-accent)]">张三</span>
+                            <span class="text-[10px] text-[var(--ai-text-muted)]">在写代码</span>
+                        </div>
+                        <div class="flex flex-col items-center gap-2">
+                            <div class="npc-dot"><i data-lucide="file-text" class="w-6 h-6"></i></div>
+                            <span class="font-pixel text-xs text-[var(--ai-orange)]">李四</span>
+                            <span class="text-[10px] text-[var(--ai-text-muted)]">在看文档</span>
+                        </div>
+                        <div class="flex flex-col items-center gap-2">
+                            <div class="npc-dot"><i data-lucide="pen-tool" class="w-6 h-6"></i></div>
+                            <span class="font-pixel text-xs text-[var(--ai-violet)]">王五</span>
+                            <span class="text-[10px] text-[var(--ai-text-muted)]">在改设计</span>
+                        </div>
+                    </div>
+                </div>
+                <!-- 底部对话提示 -->
+                <div class="relative z-10 px-6 pb-4">
+                    <div class="panel p-3 flex items-start gap-3 max-w-3xl mx-auto">
+                        <div class="npc-dot w-9 h-9 shrink-0 active"><i data-lucide="message-circle" class="w-4 h-4"></i></div>
+                        <div class="min-w-0">
+                            <div class="font-pixel text-xs text-[var(--ai-accent)] mb-1">王五 走近了你</div>
+                            <div class="text-sm text-[var(--ai-text)] truncate">“注册页的字段验证，我觉得需要再和张三对一下。”</div>
+                        </div>
+                        <button class="btn btn-accent ml-auto shrink-0"><i data-lucide="message-square" class="w-4 h-4"></i>交谈</button>
+                    </div>
+                </div>
+            </main>
+
+            <!-- 右侧公司面板 -->
+            <aside id="right-company-panel" class="w-[300px] panel-raised border-l-2 border-[var(--ai-border)] flex flex-col transition-all duration-200">
+                <div class="flex items-center justify-between p-3 border-b-2 border-[var(--ai-border)]">
+                    <h2 class="font-pixel text-base text-[var(--ai-accent)]">公司状态</h2>
+                    <button class="btn btn-ghost" onclick="togglePanel('right-company-panel')"><i data-lucide="panel-right-close" class="w-4 h-4"></i></button>
+                </div>
+                <div class="flex-1 overflow-y-auto p-3 space-y-3 text-sm">
+                    <div class="grid grid-cols-2 gap-2">
+                        <div class="panel p-2">
+                            <div class="stat-label">可用资金</div>
+                            <div class="stat-value text-[var(--ai-accent)]">128,000</div>
+                        </div>
+                        <div class="panel p-2">
+                            <div class="stat-label">生存周期</div>
+                            <div class="stat-value text-[var(--ai-success)]">4.2 月</div>
+                        </div>
+                        <div class="panel p-2">
+                            <div class="stat-label">用户</div>
+                            <div class="stat-value text-[var(--ai-info)]">1,240</div>
+                        </div>
+                        <div class="panel p-2">
+                            <div class="stat-label">收入</div>
+                            <div class="stat-value text-[var(--ai-teal)]">8,600</div>
+                        </div>
+                    </div>
+                    <div class="panel p-3 space-y-2">
+                        <div class="flex justify-between"><span class="stat-label">产品阶段</span><span class="stat-value text-[var(--ai-text)]">原型阶段</span></div>
+                        <div class="flex justify-between"><span class="stat-label">完成度</span><span class="stat-value text-[var(--ai-accent)]">42%</span></div>
+                        <div class="meter"><i class="bg-[var(--ai-accent)]" style="width:42%"></i></div>
+                    </div>
+                    <div class="panel p-3 space-y-2">
+                        <div class="flex justify-between"><span class="stat-label">方向把握</span><span class="stat-value text-[var(--ai-info)]">58/100</span></div>
+                        <div class="meter"><i class="bg-[var(--ai-info)]" style="width:58%"></i></div>
+                        <div class="flex justify-between"><span class="stat-label">团队状态</span><span class="stat-value text-[var(--ai-success)]">64/100</span></div>
+                        <div class="meter"><i class="bg-[var(--ai-success)]" style="width:64%"></i></div>
+                        <div class="flex justify-between"><span class="stat-label">技术维护压力</span><span class="stat-value text-[var(--ai-orange)]">37/100</span></div>
+                        <div class="meter"><i class="bg-[var(--ai-orange)]" style="width:37%"></i></div>
+                    </div>
+                    <div class="panel p-3 space-y-1 text-xs text-[var(--ai-text-muted)]">
+                        <div class="font-pixel text-xs text-[var(--ai-violet)] mb-1">本时段动态</div>
+                        <div>· 团队气候：<span class="text-[var(--ai-text)]">磨合中</span></div>
+                        <div>· 当前计划：<span class="text-[var(--ai-text)]">先尽快做出可用版本</span></div>
+                        <div>· 大家正在做：登录流程重构、用户访谈整理、注册页视觉</div>
+                    </div>
+                    <div class="panel p-3 border-[var(--ai-orange)]">
+                        <div class="flex items-center gap-2 text-[var(--ai-orange)] font-pixel text-xs mb-1"><i data-lucide="alert-triangle" class="w-4 h-4"></i>最高优先风险</div>
+                        <div class="text-xs text-[var(--ai-text)]">王五觉得期限太紧，可能会在今晚提出重新协商。</div>
+                    </div>
+                </div>
+            </aside>
+        </div>
+    </div>
+    <script>
+        function togglePanel(id) {
+            const el = document.getElementById(id);
+            el.classList.toggle('w-[0px]');
+            el.classList.toggle('opacity-0');
+            el.classList.toggle('overflow-hidden');
+        }
+        lucide.createIcons();
+    </script>
+</body>
+</html>

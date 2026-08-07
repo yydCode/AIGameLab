@@ -83,8 +83,13 @@ def build_autonomy_input(
 决策快照：
 {json.dumps(decision_snapshot, ensure_ascii=False, separators=(',', ':'))}
 
-只输出一个 JSON 对象，字段必须为 thought_summary、chosen_action、target、arguments、expected_outcome、goal_id。
-不要输出 Markdown，不要直接修改公司数值，不要添加未列出的动作。
+除自主行动外，你还可以选择附带一个可选的 world_proposal：
+- template_id 只能是 customer_signal、scope_pressure、team_opening 之一。
+- headline 是 8 到 36 字的具体标题，summary 是 20 到 100 字的可观察情况。
+- 它只能描述你从当前已知事实中看到的机会或压力，不能声称未发生的融资、客户数、离职或数值变化。
+
+只输出一个 JSON 对象，字段必须为 thought_summary、chosen_action、target、arguments、expected_outcome、goal_id；可选字段为 world_proposal。
+不要输出 Markdown，不要直接修改公司数值、选项效果或世界状态，不要添加未列出的动作和模板。
 """
 
 

@@ -27,10 +27,12 @@ var commitment_modal: PanelContainer
 var commitment_list: VBoxContainer
 var error_label: Label
 var current_status := "operating"
+var has_ending := false
 var current_time: Dictionary = {}
 var screen_root: Control
 var collapse_button: Button
-var collapsed := false
+var toolbar: PanelContainer
+var collapsed := true
 
 func _ready() -> void:
 	layer = 9
@@ -41,9 +43,58 @@ func _ready() -> void:
 	_build_risk_modal()
 	_build_period_action_modal()
 	_build_commitment_modal()
+	panel.visible = false
+	collapse_button.text = "企"
+	collapse_button.tooltip_text = "展开公司状态"
+	collapse_button.position = Vector2(362, 16)
+	collapse_button.size = Vector2(42, 42)
+	_apply_compact_layout()
 
 func set_api_client(client: Node) -> void:
 	api_client = client
+
+func _apply_compact_layout() -> void:
+	# Keep immediate decisions in a narrow top command bar and move dense company
+	# data into an optional right-side drawer.
+	var viewport_size := screen_root.get_viewport_rect().size
+	var right_edge := minf(viewport_size.x, 1024.0) - 16.0
+	panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	panel.position = Vector2(right_edge - 220.0, 112.0)
+	panel.size = Vector2(220.0, 236.0)
+	var content := panel.get_child(0) as VBoxContainer
+	var header := content.get_child(0) as HBoxContainer
+	content.remove_child(header)
+	toolbar = PanelContainer.new()
+	toolbar.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	toolbar.offset_left = -318
+	toolbar.offset_top = 16
+	toolbar.offset_right = 318
+	toolbar.offset_bottom = 64
+	var toolbar_style := VisualTheme.panel_style(true)
+	toolbar_style.content_margin_left = 10
+	toolbar_style.content_margin_right = 10
+	toolbar_style.content_margin_top = 6
+	toolbar_style.content_margin_bottom = 6
+	toolbar.add_theme_stylebox_override("panel", toolbar_style)
+	screen_root.add_child(toolbar)
+	header.add_theme_constant_override("separation", 6)
+	day_label.custom_minimum_size = Vector2(150, 0)
+	day_label.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	day_label.add_theme_font_size_override("font_size", 18)
+	for button in [team_button, risk_button, period_action_button, commitment_button]:
+		button.custom_minimum_size = Vector2(54, 32)
+	timeline_button.custom_minimum_size = Vector2(64, 32)
+	advance_button.custom_minimum_size = Vector2(66, 32)
+	toolbar.add_child(header)
+	company_label.add_theme_font_size_override("font_size", 15)
+	metrics.add_theme_font_size_override("normal_font_size", 13)
+	content.add_theme_constant_override("separation", 5)
+	collapse_button.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	collapse_button.position = Vector2(right_edge - 52.0, 64.0)
+	collapse_button.size = Vector2(36.0, 36.0)
+	collapse_button.text = "i"
+	collapse_button.tooltip_text = "展开公司状态"
+	panel.visible = false
 
 func _build_company_panel() -> void:
 	panel = PanelContainer.new()
@@ -135,6 +186,9 @@ func _build_company_panel() -> void:
 func _toggle_panel() -> void:
 	collapsed = not collapsed
 	panel.visible = not collapsed
+	collapse_button.text = "i" if collapsed else "×"
+	collapse_button.tooltip_text = "展开公司状态" if collapsed else "收起公司状态"
+	return
 	if collapsed:
 		collapse_button.text = "公"
 		collapse_button.tooltip_text = "展开公司状态"
@@ -278,7 +332,7 @@ func _build_period_action_modal() -> void:
 	style.content_margin_bottom = 16
 	period_action_modal.add_theme_stylebox_override("panel", style)
 	period_action_modal.visible = false
-	add_child(period_action_modal)
+	screen_root.add_child(period_action_modal)
 	var content := VBoxContainer.new()
 	content.add_theme_constant_override("separation", 10)
 	period_action_modal.add_child(content)
@@ -350,6 +404,8 @@ func update_world_state(state: Dictionary) -> void:
 	var company: Dictionary = state.get("company", {})
 	current_time = state.get("time", {})
 	current_status = str(company.get("status", "operating"))
+	var ending_variant = state.get("ending", null)
+	has_ending = ending_variant is Dictionary and not ending_variant.is_empty()
 	day_label.text = "第 %d 天 · %s %02d:00" % [
 		int(state.get("day", 1)),
 		current_time.get("label", "上午"),
@@ -364,7 +420,17 @@ func update_world_state(state: Dictionary) -> void:
 	metrics.append_text("[color=#7dc9f2]产品方向把握 %d/100[/color]   [color=#79d279]团队状态 %d/100[/color]\n" % [int(company.get("direction_confidence", 0)), int(company.get("team_morale", 0))])
 	metrics.append_text("[color=#ffb86c]技术维护压力 %d/100[/color]\n\n" % int(company.get("technical_debt", 0)))
 	metrics.append_text("[color=#a8d8a8]用户留存 %d/100[/color]\n" % int(company.get("retention", 0)))
+	var latest_review_value: Variant = state.get("latest_weekly_review", {})
+	var latest_review: Dictionary = latest_review_value if latest_review_value is Dictionary else {}
+	if not latest_review.is_empty():
+		metrics.append_text("[color=#c792ea]第 %d 周复盘[/color]  %s\n" % [int(latest_review.get("week", 0)), str(latest_review.get("headline", ""))])
+	var ending_value: Variant = state.get("ending", {})
+	var ending: Dictionary = ending_value if ending_value is Dictionary else {}
+	if not ending.is_empty():
+		metrics.append_text("[color=#f4d35e]短局结局[/color]  %s\n%s\n" % [str(ending.get("title", "")), str(ending.get("summary", ""))])
 	var attention := int(state.get("attention_points", 0))
+	var climate: Dictionary = state.get("team_climate", {})
+	metrics.append_text("[color=#bb9fc9]团队气候[/color]  %s  [color=#aec0b9]%s[/color]\n" % [str(climate.get("label", "磨合中")), str(climate.get("description", ""))])
 	metrics.append_text("[color=#f4d35e]本时段可真正关注[/color]  %d 件事\n" % attention)
 	var strategy = state.get("active_strategy", null)
 	if strategy != null:
@@ -399,12 +465,14 @@ func update_world_state(state: Dictionary) -> void:
 		for task_variant in tasks:
 			if task_variant is Dictionary:
 				metrics.append_text("  %s · %s · 第%d天\n" % [task_variant.get("owner", "团队"), task_variant.get("title", "任务"), int(task_variant.get("due_day", 0))])
-	advance_button.disabled = current_status == "failed"
+	advance_button.disabled = current_status == "failed" or has_ending
 	advance_button.text = (
-		"已结束" if current_status == "failed"
+		"已结束" if current_status == "failed" or has_ending
 		else "到%s" % current_time.get("next_label", "下一时段")
 	)
 	advance_button.tooltip_text = (
+		"本局已结束，可在时间线回顾这次创业历程" if current_status == "failed" or has_ending
+		else
 		"结束深夜并进入下一天" if bool(current_time.get("crosses_day", false))
 		else "推进到%s" % current_time.get("next_label", "下一时段")
 	)
@@ -427,6 +495,18 @@ func _update_team_status(state: Dictionary) -> void:
 		team_details.append_text("[color=#f4d35e][font_size=18]%s[/font_size][/color]  [color=#b7c3cc]%s · %s[/color]\n" % [npc_name, npc.get("role", "团队成员"), _mood_text(str(npc.get("mood", "steady")))])
 		team_details.append_text("精力 [color=#79d279]%d/100[/color]   压力 [color=#ff8c82]%d/100[/color]   工作量 [color=#7dc9f2]%d/100[/color]\n" % [int(npc.get("energy", 0)), int(npc.get("stress", 0)), int(npc.get("workload", 0))])
 		team_details.append_text("[color=#b7c3cc]目标[/color]  %s\n" % npc.get("public_goal", ""))
+		var goal_threads: Array = npc.get("goal_threads", [])
+		for goal_variant in goal_threads:
+			if not (goal_variant is Dictionary):
+				continue
+			var goal: Dictionary = goal_variant
+			var goal_color := "#79d279" if str(goal.get("status", "active")) == "completed" else "#7dc9f2"
+			team_details.append_text("  [color=%s]%d%%[/color]  %s [color=#8796a5](%s)[/color]\n" % [
+				goal_color,
+				int(goal.get("progress", 0)),
+				goal.get("description", ""),
+				goal.get("milestone", ""),
+			])
 		var commitments: Array = npc.get("active_commitments", [])
 		if not commitments.is_empty():
 			team_details.append_text("[color=#ffb86c]答应要做[/color]  %s\n" % "、".join(commitments))
@@ -518,7 +598,6 @@ func _update_period_actions(state: Dictionary) -> void:
 		empty.text = "当前时段没有可用行动。"
 		VisualTheme.apply_body(empty, 16)
 		period_action_list.add_child(empty)
-		return
 	for action_variant in actions:
 		if not (action_variant is Dictionary):
 			continue
@@ -541,6 +620,100 @@ func _update_period_actions(state: Dictionary) -> void:
 		button.disabled = resolved or action_status != "open"
 		button.pressed.connect(_resolve_period_action.bind(str(action.get("id", ""))))
 		period_action_list.add_child(button)
+	_update_goal_opportunities(state)
+	_update_world_opportunities(state)
+
+func _resolve_goal_opportunity(opportunity_id: String, choice_id: String) -> void:
+	if not api_client or opportunity_id.is_empty() or choice_id.is_empty():
+		return
+	api_client.resolve_world_goal_opportunity(opportunity_id, choice_id)
+
+func _resolve_world_opportunity(opportunity_id: String, choice_id: String) -> void:
+	if not api_client or opportunity_id.is_empty() or choice_id.is_empty():
+		return
+	api_client.resolve_world_opportunity(opportunity_id, choice_id)
+
+func _update_goal_opportunities(state: Dictionary) -> void:
+	var opportunities: Array = state.get("goal_opportunities", [])
+	var open_count := 0
+	for opportunity_variant in opportunities:
+		if not (opportunity_variant is Dictionary):
+			continue
+		var opportunity: Dictionary = opportunity_variant
+		if str(opportunity.get("status", "open")) != "open":
+			continue
+		open_count += 1
+		var separator := HSeparator.new()
+		period_action_list.add_child(separator)
+		var heading := Label.new()
+		heading.text = "个人故事机会 · %s" % str(opportunity.get("npc_name", "团队成员"))
+		VisualTheme.apply_heading(heading, 18)
+		period_action_list.add_child(heading)
+		var title := Label.new()
+		title.text = str(opportunity.get("title", "新的决定"))
+		title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		VisualTheme.apply_body(title, 15)
+		period_action_list.add_child(title)
+		var description := Label.new()
+		description.text = str(opportunity.get("description", ""))
+		description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		VisualTheme.apply_body(description, 14)
+		period_action_list.add_child(description)
+		for choice_variant in opportunity.get("choices", []):
+			if not (choice_variant is Dictionary):
+				continue
+			var choice: Dictionary = choice_variant
+			var choice_button := Button.new()
+			choice_button.text = str(choice.get("label", "做出选择"))
+			choice_button.tooltip_text = "这是一次有代价的团队取舍，结果会进入时间线"
+			VisualTheme.apply_button(choice_button, VisualTheme.VIOLET)
+			choice_button.pressed.connect(_resolve_goal_opportunity.bind(
+				str(opportunity.get("id", "")), str(choice.get("id", ""))
+			))
+			period_action_list.add_child(choice_button)
+	if open_count > 0:
+		period_action_summary.text += "\n有 %d 个个人故事机会等待你的取舍。" % open_count
+
+func _update_world_opportunities(state: Dictionary) -> void:
+	var opportunities: Array = state.get("world_opportunities", [])
+	var open_count := 0
+	for opportunity_variant in opportunities:
+		if not (opportunity_variant is Dictionary):
+			continue
+		var opportunity: Dictionary = opportunity_variant
+		if str(opportunity.get("status", "open")) != "open":
+			continue
+		open_count += 1
+		var separator := HSeparator.new()
+		period_action_list.add_child(separator)
+		var heading := Label.new()
+		heading.text = "AI 发现的世界机会 · %s" % str(opportunity.get("source_npc", "团队成员"))
+		VisualTheme.apply_heading(heading, 18)
+		period_action_list.add_child(heading)
+		var title := Label.new()
+		title.text = str(opportunity.get("title", "新的世界机会"))
+		title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		VisualTheme.apply_body(title, 15)
+		period_action_list.add_child(title)
+		var description := Label.new()
+		description.text = str(opportunity.get("description", ""))
+		description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		VisualTheme.apply_body(description, 14)
+		period_action_list.add_child(description)
+		for choice_variant in opportunity.get("choices", []):
+			if not (choice_variant is Dictionary):
+				continue
+			var choice: Dictionary = choice_variant
+			var choice_button := Button.new()
+			choice_button.text = str(choice.get("label", "做出选择"))
+			choice_button.tooltip_text = "结果由规则结算，并记录在时间线中"
+			VisualTheme.apply_button(choice_button, VisualTheme.ORANGE)
+			choice_button.pressed.connect(_resolve_world_opportunity.bind(
+				str(opportunity.get("id", "")), str(choice.get("id", ""))
+			))
+			period_action_list.add_child(choice_button)
+	if open_count > 0:
+		period_action_summary.text += "\n有 %d 个 AI 发现的世界机会等待你的取舍。" % open_count
 
 func _renegotiate_commitment(commitment_id: String, change_id: String) -> void:
 	if not api_client or commitment_id.is_empty():
@@ -655,9 +828,9 @@ func update_timeline(events: Array) -> void:
 func show_error(message: String) -> void:
 	error_label.text = message
 	error_label.visible = true
-	advance_button.disabled = current_status == "failed"
+	advance_button.disabled = current_status == "failed" or has_ending
 	advance_button.text = (
-		"已结束" if current_status == "failed"
+		"已结束" if current_status == "failed" or has_ending
 		else "到%s" % current_time.get("next_label", "下一时段")
 	)
 

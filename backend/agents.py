@@ -163,6 +163,26 @@ class NPCAgentManager:
             self.save_slots.autosave_if_due()
             return state
 
+    def resolve_world_goal_opportunity(
+        self, player_id: str, opportunity_id: str, choice_id: str
+    ) -> Dict:
+        with self._state_lock:
+            state = self.world_commands.resolve_goal_opportunity(
+                player_id, opportunity_id, choice_id
+            )
+            self.save_slots.autosave_if_due()
+            return state
+
+    def resolve_world_opportunity(
+        self, player_id: str, opportunity_id: str, choice_id: str
+    ) -> Dict:
+        with self._state_lock:
+            state = self.world_commands.resolve_world_opportunity(
+                player_id, opportunity_id, choice_id
+            )
+            self.save_slots.autosave_if_due()
+            return state
+
     def renegotiate_world_commitment(
         self, player_id: str, commitment_id: str, change_id: str
     ) -> Dict:

@@ -34,6 +34,8 @@ var http_world_advance: HTTPRequest
 var http_world_risk: HTTPRequest
 var http_world_commitment: HTTPRequest
 var http_world_period_action: HTTPRequest
+var http_world_goal_opportunity: HTTPRequest
+var http_world_opportunity: HTTPRequest
 var collaboration_action_id: int = -1
 var stream_client: HTTPClient = null
 var chat_socket: WebSocketPeer = null
@@ -61,6 +63,8 @@ func _ready():
 	http_world_risk = HTTPRequest.new()
 	http_world_commitment = HTTPRequest.new()
 	http_world_period_action = HTTPRequest.new()
+	http_world_goal_opportunity = HTTPRequest.new()
+	http_world_opportunity = HTTPRequest.new()
 	
 	add_child(http_chat)
 	add_child(http_status)
@@ -76,6 +80,8 @@ func _ready():
 	add_child(http_world_risk)
 	add_child(http_world_commitment)
 	add_child(http_world_period_action)
+	add_child(http_world_goal_opportunity)
+	add_child(http_world_opportunity)
 	
 	# 连接信号
 	http_chat.request_completed.connect(_on_chat_request_completed)
@@ -92,6 +98,8 @@ func _ready():
 	http_world_risk.request_completed.connect(_on_world_risk_request_completed)
 	http_world_commitment.request_completed.connect(_on_world_commitment_request_completed)
 	http_world_period_action.request_completed.connect(_on_world_period_action_request_completed)
+	http_world_goal_opportunity.request_completed.connect(_on_world_goal_opportunity_request_completed)
+	http_world_opportunity.request_completed.connect(_on_world_opportunity_request_completed)
 	
 	print("[INFO] API客户端初始化完成")
 
@@ -536,6 +544,22 @@ func resolve_world_period_action(action_id: String) -> void:
 	if http_world_period_action.request(url, ["Content-Type: application/json"], HTTPClient.METHOD_POST, payload) != OK:
 		world_request_failed.emit("时段行动请求未能发出")
 
+func resolve_world_goal_opportunity(opportunity_id: String, choice_id: String) -> void:
+	if http_world_goal_opportunity.get_http_client_status() != HTTPClient.STATUS_DISCONNECTED:
+		return
+	var url := Config.API_BASE_URL + "/world/goal-opportunities/" + opportunity_id.uri_encode() + "/resolve"
+	var payload := JSON.stringify({"player_id": Config.PLAYER_ID, "choice_id": choice_id})
+	if http_world_goal_opportunity.request(url, ["Content-Type: application/json"], HTTPClient.METHOD_POST, payload) != OK:
+		world_request_failed.emit("涓汉鏁呬簨璇锋眰鏈兘鍙戝嚭")
+
+func resolve_world_opportunity(opportunity_id: String, choice_id: String) -> void:
+	if http_world_opportunity.get_http_client_status() != HTTPClient.STATUS_DISCONNECTED:
+		return
+	var url := Config.API_BASE_URL + "/world/opportunities/" + opportunity_id.uri_encode() + "/resolve"
+	var payload := JSON.stringify({"player_id": Config.PLAYER_ID, "choice_id": choice_id})
+	if http_world_opportunity.request(url, ["Content-Type: application/json"], HTTPClient.METHOD_POST, payload) != OK:
+		world_request_failed.emit("世界机会请求未能发出")
+
 func renegotiate_world_commitment(commitment_id: String, change_id: String) -> void:
 	if http_world_commitment.get_http_client_status() != HTTPClient.STATUS_DISCONNECTED:
 		return
@@ -563,6 +587,16 @@ func _on_world_period_action_request_completed(_result: int, response_code: int,
 		get_world_events()
 
 func _on_world_commitment_request_completed(_result: int, response_code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
+	_emit_world_state_response(response_code, body)
+	if response_code == 200:
+		get_world_events()
+
+func _on_world_goal_opportunity_request_completed(_result: int, response_code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
+	_emit_world_state_response(response_code, body)
+	if response_code == 200:
+		get_world_events()
+
+func _on_world_opportunity_request_completed(_result: int, response_code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
 	_emit_world_state_response(response_code, body)
 	if response_code == 200:
 		get_world_events()

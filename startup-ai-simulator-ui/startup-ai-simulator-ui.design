@@ -1,0 +1,137 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-08-07T12:00:00+08:00",
+  "title": "万物AI模拟器：创业公司 UI设计",
+  "description": "像素风创业办公室模拟游戏的界面设计稿，覆盖主游戏 HUD、AI 对话、风险板、团队状态、时段行动、承诺账本与时间线。",
+  "data": [
+    {
+      "id": "project-root",
+      "type": "project",
+      "name": "万物AI模拟器：创业公司 UI设计",
+      "parent": null,
+      "children": [
+        "page-main-gameplay",
+        "page-dialogue",
+        "page-risk-board",
+        "page-team-status",
+        "page-period-action",
+        "page-commitments",
+        "page-timeline"
+      ],
+      "devMetadata": {
+        "htmlSrc": null,
+        "imageSrc": null
+      },
+      "metadata": {
+        "theme": "dark-office-pixel",
+        "primaryFont": "Fusion Pixel 12px",
+        "density": "dense"
+      }
+    },
+    {
+      "id": "page-main-gameplay",
+      "type": "page",
+      "name": "主游戏 HUD",
+      "parent": "project-root",
+      "children": [],
+      "devMetadata": {
+        "htmlSrc": "pages/main-gameplay.html",
+        "imageSrc": null
+      },
+      "metadata": {
+        "role": "primary",
+        "visibleRegions": ["#top-toolbar", "#left-team-panel", "#right-company-panel"]
+      }
+    },
+    {
+      "id": "page-dialogue",
+      "type": "page",
+      "name": "AI 对话面板",
+      "parent": "project-root",
+      "children": [],
+      "devMetadata": {
+        "htmlSrc": "pages/dialogue.html",
+        "imageSrc": null
+      },
+      "metadata": {
+        "role": "modal",
+        "visibleRegions": ["#dialogue-panel"]
+      }
+    },
+    {
+      "id": "page-risk-board",
+      "type": "page",
+      "name": "风险板",
+      "parent": "project-root",
+      "children": [],
+      "devMetadata": {
+        "htmlSrc": "pages/risk-board.html",
+        "imageSrc": null
+      },
+      "metadata": {
+        "role": "modal",
+        "visibleRegions": ["#risk-board-modal"]
+      }
+    },
+    {
+      "id": "page-team-status",
+      "type": "page",
+      "name": "团队状态",
+      "parent": "project-root",
+      "children": [],
+      "devMetadata": {
+        "htmlSrc": "pages/team-status.html",
+        "imageSrc": null
+      },
+      "metadata": {
+        "role": "modal",
+        "visibleRegions": ["#team-status-modal"]
+      }
+    },
+    {
+      "id": "page-period-action",
+      "type": "page",
+      "name": "时段行动",
+      "parent": "project-root",
+      "children": [],
+      "devMetadata": {
+        "htmlSrc": "pages/period-action.html",
+        "imageSrc": null
+      },
+      "metadata": {
+        "role": "modal",
+        "visibleRegions": ["#period-action-modal"]
+      }
+    },
+    {
+      "id": "page-commitments",
+      "type": "page",
+      "name": "团队承诺",
+      "parent": "project-root",
+      "children": [],
+      "devMetadata": {
+        "htmlSrc": "pages/commitments.html",
+        "imageSrc": null
+      },
+      "metadata": {
+        "role": "modal",
+        "visibleRegions": ["#commitments-modal"]
+      }
+    },
+    {
+      "id": "page-timeline",
+      "type": "page",
+      "name": "时间线",
+      "parent": "project-root",
+      "children": [],
+      "devMetadata": {
+        "htmlSrc": "pages/timeline.html",
+        "imageSrc": null
+      },
+      "metadata": {
+        "role": "modal",
+        "visibleRegions": ["#timeline-modal"]
+      }
+    }
+  ]
+}

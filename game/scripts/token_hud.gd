@@ -11,7 +11,7 @@ var output_label: Label
 var cumulative_label: Label
 var screen_root: Control
 var collapse_button: Button
-var collapsed := false
+var collapsed := true
 
 func _ready() -> void:
 	layer = 11
@@ -51,10 +51,30 @@ func _ready() -> void:
 	content.add_child(divider)
 	cumulative_label = _make_row(content, Color("f4d35e"), "累计")
 	update_usage({})
+	panel.visible = false
+	collapse_button.text = "T"
+	collapse_button.tooltip_text = "展开 Token 用量"
+	collapse_button.position = Vector2(1222, 16)
+	collapse_button.size = Vector2(42, 42)
+	_apply_compact_layout()
+
+func _apply_compact_layout() -> void:
+	var viewport_size := screen_root.get_viewport_rect().size
+	var right_edge := minf(viewport_size.x, 1024.0) - 16.0
+	panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	panel.position = Vector2(right_edge - 220.0, 64.0)
+	panel.size = Vector2(220.0, 184.0)
+	collapse_button.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	collapse_button.position = Vector2(right_edge - 52.0, 16.0)
+	collapse_button.size = Vector2(36.0, 36.0)
+	collapse_button.text = "T" if collapsed else "−"
+	collapse_button.tooltip_text = "展开 Token 用量" if collapsed else "收起 Token 用量"
 
 func _toggle_panel() -> void:
 	collapsed = not collapsed
 	panel.visible = not collapsed
+	_apply_compact_layout()
+	return
 	if collapsed:
 		collapse_button.text = "用"
 		collapse_button.tooltip_text = "展开 Token 用量"

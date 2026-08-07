@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="zh-CN" class="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI 对话 | 万物AI模拟器：创业公司</title>
+    <link rel="stylesheet" href="../colors_and_type.css">
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.1/dist/index.global.js"></script>
+    <script src="https://unpkg.com/lucide@1.8.0/dist/umd/lucide.min.js"></script>
+    <style>
+        * { box-sizing: border-box; }
+        html, body { height: 100%; }
+        body { background: var(--ai-ink); color: var(--ai-text); font-family: var(--font-body); overflow: hidden; }
+        h1, h2, h3, h4, .font-pixel { font-family: var(--font-pixel); }
+        .panel { background: var(--ai-panel); border: 2px solid var(--ai-border); border-radius: var(--r-sm); box-shadow: var(--shadow-2); }
+        .panel-raised { background: var(--ai-panel-raised); border: 2px solid var(--ai-border); border-radius: var(--r-sm); box-shadow: var(--shadow-2); }
+        .btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--s-1); padding: var(--s-2) var(--s-3); border: 2px solid transparent; border-radius: var(--r-sm); font-family: var(--font-pixel); font-size: 13px; line-height: 1.2; cursor: pointer; transition: transform .05s, box-shadow .05s; }
+        .btn:active { transform: translateY(2px); box-shadow: none; }
+        .btn-teal { background: rgba(98, 194, 189, .18); color: var(--ai-teal); border-color: var(--ai-teal); }
+        .btn-orange { background: rgba(232, 161, 92, .16); color: var(--ai-orange); border-color: var(--ai-orange); }
+        .btn-violet { background: rgba(187, 159, 201, .16); color: var(--ai-violet); border-color: var(--ai-violet); }
+        .btn-accent { background: var(--ai-accent); color: var(--ai-ink); border-color: var(--ai-accent); box-shadow: var(--shadow-1); }
+        .btn-ghost { background: transparent; color: var(--ai-text-muted); border-color: var(--ai-border); }
+        .chip { display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; border: 1px solid var(--ai-border); border-radius: var(--r-sm); font-size: 12px; color: var(--ai-text-muted); cursor: pointer; }
+        .chip:hover { border-color: var(--ai-border-focus); color: var(--ai-text); }
+        .tag { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border: 1px solid var(--ai-border); border-radius: var(--r-sm); font-size: 12px; color: var(--ai-text-muted); }
+        .office-bg { background: radial-gradient(circle at 70% 20%, rgba(98, 194, 189, .12) 0%, transparent 50%), #0d151b; filter: blur(1px); }
+        .npc-avatar { width: 56px; height: 56px; background: var(--ai-panel-raised); border: 2px solid var(--ai-accent); border-radius: 4px; display: grid; place-items: center; color: var(--ai-accent); }
+        .bubble { padding: 12px; border: 1px solid var(--ai-border); border-radius: var(--r-sm); background: rgba(28, 48, 53, .9); }
+        .bubble-player { border-color: var(--ai-teal); background: rgba(98, 194, 189, .10); }
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-thumb { background: var(--ai-border); border-radius: 3px; }
+        input { background: var(--ai-panel-raised); color: var(--ai-text); border: 2px solid var(--ai-border); border-radius: var(--r-sm); padding: 8px 12px; font-size: 14px; outline: none; }
+        input:focus { border-color: var(--ai-border-focus); }
+    </style>
+</head>
+<body class="min-h-screen">
+    <div class="fixed inset-0 office-bg"></div>
+    <div class="relative z-10 flex items-center justify-center min-h-screen p-4">
+        <div id="dialogue-panel" class="w-full max-w-3xl panel-raised flex flex-col max-h-[90vh]">
+            <!-- 头部 -->
+            <div class="flex items-center gap-3 p-4 border-b-2 border-[var(--ai-border)]">
+                <div class="npc-avatar"><i data-lucide="pen-tool" class="w-7 h-7"></i></div>
+                <div class="min-w-0">
+                    <div class="flex items-center gap-2">
+                        <h2 class="font-pixel text-lg text-[var(--ai-accent)]">王五</h2>
+                        <span class="tag text-[var(--ai-violet)] border-[var(--ai-violet)]">设计</span>
+                        <span class="tag text-[var(--ai-orange)] border-[var(--ai-orange)]">紧张</span>
+                    </div>
+                    <div class="text-xs text-[var(--ai-text-muted)]">注册页视觉 · 压力 78/100 · 工作量 82/100</div>
+                </div>
+                <div class="ml-auto flex items-center gap-2">
+                    <span class="tag"><i data-lucide="eye" class="w-3 h-3"></i>消耗 1 关注</span>
+                    <button class="btn btn-ghost"><i data-lucide="x" class="w-4 h-4"></i></button>
+                </div>
+            </div>
+
+            <!-- 对话内容 -->
+            <div class="flex-1 overflow-y-auto p-4 space-y-3">
+                <div class="bubble">
+                    <div class="text-xs text-[var(--ai-text-muted)] mb-1">王五</div>
+                    <div class="text-sm leading-relaxed">“注册页的字段验证，我觉得需要再和张三对一下。他那边改完接口还没告诉我格式。”</div>
+                </div>
+                <div class="bubble bubble-player">
+                    <div class="text-xs text-[var(--ai-teal)] mb-1">你</div>
+                    <div class="text-sm leading-relaxed">“可以，我帮你去问问张三，或者你们直接聊？”</div>
+                </div>
+                <div class="bubble">
+                    <div class="text-xs text-[var(--ai-text-muted)] mb-1">王五</div>
+                    <div class="text-sm leading-relaxed">“我试过了，他在调登录流程，说晚一点。但我今晚想先把这版交出来，不然明天的排期会崩。”</div>
+                </div>
+                <div class="flex items-center gap-2 text-xs text-[var(--ai-text-muted)] px-1">
+                    <i data-lucide="sparkles" class="w-3 h-3 text-[var(--ai-violet)]"></i>
+                    <span>王五的情绪从“紧张”变为“期待回应”</span>
+                </div>
+            </div>
+
+            <!-- 快捷意图 -->
+            <div class="px-4 pb-2">
+                <div class="text-xs text-[var(--ai-text-muted)] mb-2">常用意图</div>
+                <div class="flex flex-wrap gap-2">
+                    <button class="chip"><i data-lucide="message-circle" class="w-3 h-3"></i>询问困难</button>
+                    <button class="chip"><i data-lucide="hand-helping" class="w-3 h-3"></i>提议支持</button>
+                    <button class="chip"><i data-lucide="calendar" class="w-3 h-3"></i>协商期限</button>
+                    <button class="chip"><i data-lucide="users" class="w-3 h-3"></i>召集讨论</button>
+                    <button class="chip"><i data-lucide="ban" class="w-3 h-3"></i>明确拒绝</button>
+                </div>
+            </div>
+
+            <!-- 输入区 -->
+            <div class="p-4 border-t-2 border-[var(--ai-border)]">
+                <div class="flex gap-2">
+                    <input type="text" class="flex-1" placeholder="输入想说的话…" value="我去找张三确认，你先把非验证部分完成">
+                    <button class="btn btn-accent"><i data-lucide="send" class="w-4 h-4"></i>发送</button>
+                </div>
+                <div class="flex items-center justify-between mt-2 text-xs text-[var(--ai-text-muted)]">
+                    <span>按 Enter 发送 · 当前为提议/承诺意图</span>
+                    <span class="flex items-center gap-1"><i data-lucide="zap" class="w-3 h-3"></i>模型在线</span>
+                </div>
+            </div>
+        </div>
+    </div>
+    <script>lucide.createIcons();</script>
+</body>
+</html>

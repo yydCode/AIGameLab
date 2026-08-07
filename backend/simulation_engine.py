@@ -14,6 +14,8 @@ from game_time import (
     next_time_slot,
     normalize_time_slot,
 )
+from goal_opportunities import build_goal_opportunity, public_goal_opportunities
+from world_opportunities import build_world_opportunity, public_world_opportunities
 from intent_interpreter import (
     POLICY_TEMPLATES,
     interpret_policy_dialogue,
@@ -23,6 +25,7 @@ from intent_interpreter import (
 from npc_runtime import validate_decision
 from period_actions import build_period_actions
 from risk_board import build_risk_board
+from team_climate import action_climate_effects, derive_team_climate, unattended_risk_effects
 from scenario_loader import (
     build_npc_states,
     build_relationships,
@@ -30,6 +33,39 @@ from scenario_loader import (
     load_scenario,
 )
 from world_state import apply_event, public_world_state
+
+
+PERIOD_ACTION_GOAL_PROGRESS = {
+    "set_priorities": [("李四", "align_team", 5, "把优先级说清楚")],
+    "pair_on_blocker": [
+        ("张三", "stable_product", 5, "结对拆解工程阻塞"),
+        ("王五", "design_consistency", 3, "在协作中校准体验细节"),
+    ],
+    "short_retro": [("李四", "align_team", 5, "复盘并校准团队协作")],
+    "leave_on_time": [("王五", "design_consistency", 3, "为可持续的设计节奏留出余地")],
+    "close_for_rest": [("王五", "design_consistency", 3, "让体验工作保持可持续节奏")],
+}
+
+TASK_GOAL_PROGRESS = {
+    "engineering-commitment": [("张三", "stable_product", 20, "完成工程交付")],
+    "design-commitment": [
+        ("王五", "usable_experience", 20, "完成产品设计交付"),
+        ("王五", "design_consistency", 8, "把设计交付纳入统一体验"),
+    ],
+    "product-commitment": [
+        ("李四", "validate_need", 20, "完成需求验证工作"),
+        ("李四", "align_team", 8, "用产品结论对齐下一步"),
+    ],
+    "user-research": [
+        ("李四", "validate_need", 20, "完成用户调研"),
+        ("李四", "align_team", 8, "把调研结论带回团队"),
+    ],
+    "validated-prototype": [
+        ("张三", "stable_product", 20, "完成经过验证的原型"),
+        ("王五", "usable_experience", 12, "让验证结果落到核心流程"),
+    ],
+    "fast-prototype": [("张三", "stable_product", 15, "完成快速原型")],
+}
 
 
 class WorldSimulation:
@@ -57,6 +93,12 @@ class WorldSimulation:
             ("attention_points", 0),
             ("current_risks", []),
             ("current_period_actions", []),
+            ("open_goal_opportunities", []),
+            ("open_world_opportunities", []),
+            ("weekly_reviews", []),
+            ("latest_weekly_review", None),
+            ("ending", None),
+            ("team_climate", "forming"),
             ("policies", []),
             ("pending_policies", []),
             ("latest_autonomous_decision", None),
@@ -88,7 +130,16 @@ class WorldSimulation:
 
     def get_events(self, player_id: str, limit: int = 50) -> List[Dict]:
         self.get_state(player_id)
-        return self.events.list_events(player_id, limit)
+        events = self.events.list_events(player_id, limit)
+        for event in events:
+            opportunity = event["payload"].get("opportunity")
+            if not isinstance(opportunity, dict):
+                continue
+            if event["event_type"] == "goal_opportunity_opened":
+                event["payload"]["opportunity"] = public_goal_opportunities([opportunity])[0]
+            elif event["event_type"] == "world_opportunity_opened":
+                event["payload"]["opportunity"] = public_world_opportunities([opportunity])[0]
+        return events
 
     def build_agent_context(self, player_id: str, npc_name: str) -> str:
         state = self._ensure(player_id)
@@ -372,13 +423,17 @@ class WorldSimulation:
             if effect["event_type"] == "task_completed":
                 self._after_task_completed(player_id, event)
         self._derive_company_status(player_id, day_event["id"])
+        if next_day % 7 == 0:
+            self._record_weekly_review(player_id, next_day, day_event["id"])
+        if next_day >= 14 and not self._ensure(player_id).get("ending"):
+            self._conclude_campaign(player_id, day_event["id"])
         self._publish_risk_board(player_id, self._ensure(player_id))
         self._publish_period_actions(player_id, self._ensure(player_id))
         return self.get_state(player_id)
 
     def advance_time(self, player_id: str) -> Dict:
         state = self._ensure(player_id)
-        if state["company"]["status"] == "failed":
+        if state["company"]["status"] == "failed" or state.get("ending"):
             return self.get_state(player_id)
         self._ensure_risk_board(player_id, state)
         self._resolve_unattended_risks(player_id, self._ensure(player_id))
@@ -423,7 +478,7 @@ class WorldSimulation:
         if int(state.get("attention_points", 0)) < cost:
             raise ValueError("本时段的关注点不足")
         source_event_id = int(risk.get("source_event_id") or 0)
-        self._commit(
+        event = self._commit(
             player_id, "risk_resolved", risk["npc_name"], ["player", "团队"],
             {
                 "risk_id": risk_id,
@@ -438,6 +493,9 @@ class WorldSimulation:
             },
             causes=[source_event_id] if source_event_id else [],
             idempotency_key=f"risk-resolved:{risk_id}",
+        )
+        self._progress_primary_goal(
+            player_id, risk["npc_name"], 4, "亲自处理了一个工作风险", event["id"]
         )
         return self.get_state(player_id)
 
@@ -455,8 +513,21 @@ class WorldSimulation:
             raise ValueError("这个时段行动已经执行过")
         if any(item.get("status") == "resolved" for item in state["current_period_actions"]):
             raise ValueError("每个时段只能执行一项行动")
+        climate_id = derive_team_climate(state)
+        action_key = action["id"].rsplit("-", 1)[-1]
+        climate_adjustment = action_climate_effects(action_key, climate_id)
+        action_effects = dict(action.get("effects", {}))
+        for key, value in climate_adjustment["effects"].items():
+            action_effects[key] = action_effects.get(key, 0) + value
+        npc_effects = {
+            npc_name: dict(changes)
+            for npc_name, changes in action.get("npc_effects", {}).items()
+        }
+        for npc_name in npc_effects:
+            for key, value in climate_adjustment["npc_effects"].items():
+                npc_effects[npc_name][key] = npc_effects[npc_name].get(key, 0) + value
         source_event_id = int(action.get("source_event_id") or 0)
-        self._commit(
+        event = self._commit(
             player_id,
             "period_action_resolved",
             "player",
@@ -465,12 +536,122 @@ class WorldSimulation:
                 "action_id": action_id,
                 "action_label": action["label"],
                 "time_slot": state["time_slot"],
-                "effects": action.get("effects", {}),
-                "npc_effects": action.get("npc_effects", {}),
+                "effects": action_effects,
+                "npc_effects": npc_effects,
+                "team_climate": climate_id,
                 "summary": action["summary"],
             },
             causes=[source_event_id] if source_event_id else [],
             idempotency_key=f"period-action:{action_id}",
+        )
+        for npc_name, goal_id, amount, reason in PERIOD_ACTION_GOAL_PROGRESS.get(action_key, []):
+            self._progress_goal(player_id, npc_name, goal_id, amount, reason, event["id"])
+        return self.get_state(player_id)
+
+    def resolve_goal_opportunity(
+        self, player_id: str, opportunity_id: str, choice_id: str
+    ) -> Dict:
+        """Resolve one milestone story choice through the authoritative reducer."""
+        state = self._ensure(player_id)
+        opportunity = next(
+            (item for item in state["open_goal_opportunities"] if item["id"] == opportunity_id),
+            None,
+        )
+        if not opportunity or opportunity.get("status") != "open":
+            raise ValueError("这个个人故事机会已经结束或不存在")
+        choice = next(
+            (item for item in opportunity.get("choices", []) if item["id"] == choice_id),
+            None,
+        )
+        if not choice:
+            raise ValueError("这个回应方式不可用")
+        event = self._commit(
+            player_id,
+            "goal_opportunity_resolved",
+            "player",
+            [opportunity["npc_name"], "团队"],
+            {
+                "opportunity_id": opportunity_id,
+                "npc_name": opportunity["npc_name"],
+                "goal_id": opportunity["goal_id"],
+                "action_id": choice_id,
+                "action_label": choice["label"],
+                "effects": choice.get("effects", {}),
+                "npc_effects": choice.get("npc_effects", {}),
+                "relationship_effects": choice.get("relationship_effects", {}),
+                "summary": choice["summary"],
+            },
+            causes=[int(opportunity["milestone_event_id"])],
+            idempotency_key=f"goal-opportunity-resolved:{opportunity_id}",
+        )
+        self._progress_goal(
+            player_id,
+            opportunity["npc_name"],
+            opportunity["goal_id"],
+            int(choice.get("goal_progress", 0)),
+            "玩家选择了支持方式：" + choice["label"],
+            event["id"],
+        )
+        return self.get_state(player_id)
+
+    def submit_world_proposal(
+        self, player_id: str, npc_name: str, candidate: Dict, source_event_id: int
+    ) -> Dict | None:
+        """Turn one model-proposed situation into a locally-authored opportunity."""
+        state = self._ensure(player_id)
+        if state.get("ending") or any(
+            item.get("status") == "open" for item in state["open_world_opportunities"]
+        ):
+            return None
+        opportunity = build_world_opportunity(candidate, npc_name, state, source_event_id)
+        if not opportunity:
+            return None
+        return self._commit(
+            player_id,
+            "world_opportunity_opened",
+            npc_name,
+            ["player", "团队"],
+            {
+                "opportunity": opportunity,
+                "summary": f"{npc_name}注意到一件需要团队决定的事：{opportunity['title']}",
+            },
+            causes=[int(source_event_id)],
+            idempotency_key=f"world-opportunity:{int(source_event_id)}",
+        )
+
+    def resolve_world_opportunity(
+        self, player_id: str, opportunity_id: str, choice_id: str
+    ) -> Dict:
+        state = self._ensure(player_id)
+        opportunity = next(
+            (item for item in state["open_world_opportunities"] if item["id"] == opportunity_id),
+            None,
+        )
+        if not opportunity or opportunity.get("status") != "open":
+            raise ValueError("这个世界机会已经结束或不存在")
+        choice = next(
+            (item for item in opportunity.get("choices", []) if item["id"] == choice_id),
+            None,
+        )
+        if not choice:
+            raise ValueError("这个回应方式不可用")
+        self._commit(
+            player_id,
+            "world_opportunity_resolved",
+            "player",
+            [opportunity["source_npc"], "团队"],
+            {
+                "opportunity_id": opportunity_id,
+                "source_npc": opportunity["source_npc"],
+                "action_id": choice_id,
+                "action_label": choice["label"],
+                "effects": choice["effects"],
+                "npc_effects": choice["npc_effects"],
+                "relationship_effects": choice["relationship_effects"],
+                "summary": choice["summary"],
+            },
+            causes=[int(opportunity["source_event_id"])],
+            idempotency_key=f"world-opportunity-resolved:{opportunity_id}",
         )
         return self.get_state(player_id)
 
@@ -636,6 +817,8 @@ class WorldSimulation:
         )
 
     def _resolve_unattended_risks(self, player_id: str, state: Dict) -> None:
+        climate_id = derive_team_climate(state)
+        climate_adjustment = unattended_risk_effects(climate_id)
         for risk in list(state.get("current_risks", [])):
             if risk.get("status") != "open":
                 continue
@@ -646,8 +829,9 @@ class WorldSimulation:
                 {
                     "risk_id": risk["id"],
                     "title": risk["title"],
-                    "effects": unattended.get("effects", {}),
-                    "npc_effects": unattended.get("npc_effects", {}),
+                    "effects": {**unattended.get("effects", {}), **climate_adjustment["effects"]},
+                    "npc_effects": {**unattended.get("npc_effects", {}), **climate_adjustment["npc_effects"]},
+                    "team_climate": climate_id,
                     "relationship_effects": unattended.get("relationship_effects", {}),
                     "time_slot": state["time_slot"],
                     "summary": unattended["summary"],
@@ -674,6 +858,9 @@ class WorldSimulation:
             {**decision, "summary": self._decision_summary(npc_name, decision)},
             causes=day_causes[:1],
             idempotency_key=f"npc-autonomous:{npc_name}:{day}",
+        )
+        self._progress_goal(
+            player_id, npc_name, decision["goal_id"], 2, "主动推进了自己的工作", event["id"]
         )
         action = decision["chosen_action"]
         if action == "work_on_task":
@@ -836,6 +1023,10 @@ class WorldSimulation:
 
     def _after_task_completed(self, player_id: str, event: Dict) -> None:
         task_kind = event["payload"].get("task_kind")
+        for npc_name, goal_id, amount, reason in TASK_GOAL_PROGRESS.get(task_kind, []):
+            self._progress_goal(player_id, npc_name, goal_id, amount, reason, event["id"])
+        if task_kind == "engineering-commitment" and int(event["payload"].get("effects", {}).get("technical_debt", 0)) <= 0:
+            self._progress_goal(player_id, "张三", "control_debt", 10, "工程交付没有继续累积技术债", event["id"])
         if task_kind == "user-research":
             state = self._ensure(player_id)
             self._create_task(
@@ -906,6 +1097,87 @@ class WorldSimulation:
                     {"stress": -2, "workload": 1}, {"trust": 2, "respect": 2}, event["id"],
                 )
 
+    def _progress_primary_goal(
+        self, player_id: str, npc_name: str, amount: int, reason: str, cause_event_id: int
+    ) -> None:
+        state = self._ensure(player_id)
+        npc = state["npc_states"].get(npc_name)
+        if not npc:
+            return
+        active_goals = [goal for goal in npc.get("goals", []) if goal.get("status") == "active"]
+        if not active_goals:
+            return
+        goal = max(active_goals, key=lambda item: int(item.get("priority", 0)))
+        self._progress_goal(player_id, npc_name, goal["id"], amount, reason, cause_event_id)
+
+    def _progress_goal(
+        self,
+        player_id: str,
+        npc_name: str,
+        goal_id: str,
+        amount: int,
+        reason: str,
+        cause_event_id: int,
+    ) -> None:
+        """Record one public, causal goal update and its crossed milestones."""
+        state = self._ensure(player_id)
+        npc = state["npc_states"].get(npc_name)
+        if not npc or amount <= 0:
+            return
+        goal = next((item for item in npc.get("goals", []) if item.get("id") == goal_id), None)
+        if not goal or goal.get("status") != "active":
+            return
+        before = int(goal.get("progress", 0))
+        event = self._commit(
+            player_id,
+            "npc_goal_progressed",
+            npc_name,
+            ["player", "团队"],
+            {
+                "goal_id": goal_id,
+                "amount": int(amount),
+                "reason": reason,
+                "summary": f"{npc_name}的目标“{goal['description']}”推进了：{reason}",
+            },
+            causes=[cause_event_id],
+            idempotency_key=f"goal-progress:{cause_event_id}:{npc_name}:{goal_id}",
+        )
+        after_state = self._ensure(player_id)
+        after_npc = after_state["npc_states"].get(npc_name, {})
+        after_goal = next((item for item in after_npc.get("goals", []) if item.get("id") == goal_id), goal)
+        after = int(after_goal.get("progress", before))
+        for threshold in (25, 50, 75, 100):
+            if before < threshold <= after:
+                summary = (
+                    f"{npc_name}完成了个人目标“{after_goal['description']}”"
+                    if threshold == 100 else
+                    f"{npc_name}的目标“{after_goal['description']}”达到 {threshold}% 里程碑"
+                )
+                self._commit(
+                    player_id,
+                    "npc_goal_milestone_reached",
+                    npc_name,
+                    ["player", "团队"],
+                    {"goal_id": goal_id, "threshold": threshold, "summary": summary},
+                    causes=[event["id"]],
+                    idempotency_key=f"goal-milestone:{event['id']}:{threshold}",
+                )
+                if threshold == 25:
+                    opportunity = build_goal_opportunity(npc_name, after_goal, event["id"])
+                    if opportunity:
+                        self._commit(
+                            player_id,
+                            "goal_opportunity_opened",
+                            npc_name,
+                            ["player", "团队"],
+                            {
+                                "opportunity": opportunity,
+                                "summary": f"{npc_name}的目标出现了一个需要你决定的下一步",
+                            },
+                            causes=[event["id"]],
+                            idempotency_key=f"goal-opportunity:{event['id']}",
+                        )
+
     def _schedule_strategy_reaction(
         self,
         player_id: str,
@@ -928,6 +1200,97 @@ class WorldSimulation:
             cause_event_id,
         )
 
+    def _record_weekly_review(self, player_id: str, day: int, cause_event_id: int) -> Dict:
+        state = self._ensure(player_id)
+        week = max(1, int(day) // 7)
+        recent_events = [
+            event for event in self.events.list_events(player_id, 200)
+            if int(day) - 6 <= int(event["tick"]) <= int(day)
+            and event["event_type"] not in {"weekly_review_recorded", "day_advanced"}
+        ]
+        highlights = []
+        for event in recent_events:
+            summary = event.get("payload", {}).get("summary")
+            if summary and summary not in highlights:
+                highlights.append(summary)
+            if len(highlights) >= 4:
+                break
+        company = state["company"]
+        review = {
+            "id": f"week-{week}",
+            "week": week,
+            "day": int(day),
+            "headline": "这一周没有白过，但白板上的字确实变多了",
+            "highlights": highlights or ["团队完成了一周的基础运转"],
+            "metrics": {
+                "cash": int(company["cash"]),
+                "project_progress": int(company["project_progress"]),
+                "direction_confidence": int(company["direction_confidence"]),
+                "team_morale": int(company["team_morale"]),
+                "technical_debt": int(company["technical_debt"]),
+            },
+        }
+        return self._commit(
+            player_id,
+            "weekly_review_recorded",
+            "system",
+            ["player", "鍥㈤槦"],
+            {"review": review, "summary": f"第 {week} 周复盘：{review['headline']}"},
+            causes=[cause_event_id],
+            idempotency_key=f"weekly-review:{week}",
+        )
+
+    def _conclude_campaign(self, player_id: str, cause_event_id: int) -> Dict | None:
+        state = self._ensure(player_id)
+        if state.get("ending"):
+            return None
+        company = state["company"]
+        climate = derive_team_climate(state)
+        if float(company["cash"]) <= 0 or company["status"] == "failed":
+            ending_id, title, summary = "runway_collapsed", "现金先走了，团队还没来得及散会", "项目没有撑过现金流，但团队留下了关于取舍和边界的真实记录。"
+        elif int(company["users"]) >= 1000 or float(company["revenue"]) >= 50000:
+            ending_id, title, summary = "breakout_growth", "产品突然有了自己的惯性", "增长来得很快，接下来最难的问题不再是能不能做，而是能不能继续做对。"
+        elif int(company["project_progress"]) >= 75 and int(company["direction_confidence"]) >= 65 and int(company["retention"]) >= 60:
+            ending_id, title, summary = "sustainable_product", "慢一点，但真的做成了", "团队没有把每一次加班都当成胜利，产品和协作一起过了第一道验证。"
+        elif climate == "tense" or int(company["team_morale"]) < 35:
+            ending_id, title, summary = "growth_at_cost", "数字很好看，办公室安静得不太自然", "项目还在增长，但团队关系和身体状态已经把代价写在了明面上。"
+        elif int(company["project_progress"]) >= 45:
+            ending_id, title, summary = "promising_survival", "还没赢，但已经值得继续", "产品有了方向，团队也没有被过程完全磨平；下一轮会更难，也更有希望。"
+        else:
+            ending_id, title, summary = "unfinished_alive", "项目暂时没有答案，但还活着", "这轮没有找到漂亮结论，不过留下的证据足够支撑下一次更聪明的尝试。"
+        key_event_ids = [int(cause_event_id)]
+        review = state.get("latest_weekly_review")
+        if review:
+            key_event_ids.extend(
+                int(event["id"]) for event in self.events.list_events(player_id, 200)
+                if event["event_type"] == "weekly_review_recorded"
+                and event["payload"].get("review", {}).get("id") == review.get("id")
+            )
+        return self._commit(
+            player_id,
+            "campaign_ended",
+            "system",
+            ["player", "鍥㈤槦"],
+            {
+                "ending": {
+                    "id": ending_id,
+                    "title": title,
+                    "summary": summary,
+                    "day": int(state["day"]),
+                    "key_event_ids": list(dict.fromkeys(key_event_ids)),
+                    "metrics": {
+                        key: int(company[key]) for key in (
+                            "cash", "users", "project_progress", "direction_confidence",
+                            "team_morale", "technical_debt", "retention",
+                        )
+                    },
+                },
+                "summary": f"短局结局：{title}。{summary}",
+            },
+            causes=list(dict.fromkeys(key_event_ids)),
+            idempotency_key=f"campaign-ending:{ending_id}",
+        )
+
     def _derive_company_status(self, player_id: str, cause_event_id: int) -> None:
         state = self._ensure(player_id)
         company = state["company"]
@@ -936,6 +1299,7 @@ class WorldSimulation:
                 player_id, "company_failed", "system", ["团队"],
                 {"summary": "公司现金耗尽，创业项目宣告失败"}, causes=[cause_event_id],
             )
+            self._conclude_campaign(player_id, cause_event_id)
         elif company["status"] == "operating" and (
             int(company["users"]) >= 1000 or float(company["revenue"]) >= 50000
         ):
