@@ -18,7 +18,12 @@ else {
 }
 
 if (-not $godotCommand) {
-    throw "Godot was not found. Install Godot 4.5+ or set GODOT_BIN to the executable path."
+    throw "Godot 4.7.1 was not found. Set GODOT_BIN to E:\\Code\\gameCode\\Godot_v4.7.1-stable_win64.exe."
+}
+
+$godotVersion = (& $godotCommand --version 2>$null | Select-Object -First 1).Trim()
+if (-not $godotVersion.StartsWith("4.7.1")) {
+    throw "This project requires Godot 4.7.1, but the selected editor reported '$godotVersion'. Set GODOT_BIN to the Godot 4.7.1 executable."
 }
 
 & $godotCommand --path $gamePath

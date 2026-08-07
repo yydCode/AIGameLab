@@ -1,70 +1,75 @@
-"""数据模型定义"""
+"""Validated request and response contracts for the game API."""
 
-from pydantic import BaseModel, Field
-from typing import Dict, List, Optional
 from datetime import datetime
 
+from pydantic import BaseModel, ConfigDict, Field
+
+
 class ChatRequest(BaseModel):
-    """单个NPC对话请求"""
-    npc_name: str = Field(..., description="NPC名称")
-    message: str = Field(..., description="玩家消息")
-    player_id: str = Field(default="player", min_length=1, max_length=64, description="玩家标识")
-    
-    class Config:
-        json_schema_extra = {
+    model_config = ConfigDict(
+        json_schema_extra={
             "example": {
                 "npc_name": "张三",
-                "message": "你好,你在做什么?",
-                "player_id": "player"
+                "message": "今天最需要先解决什么？",
+                "player_id": "player",
             }
         }
+    )
+
+    npc_name: str = Field(min_length=1, max_length=64, description="NPC 名称")
+    message: str = Field(min_length=1, max_length=8_000, description="玩家消息")
+    player_id: str = Field(
+        default="player", min_length=1, max_length=64, description="玩家标识"
+    )
+
 
 class ChatResponse(BaseModel):
-    """单个NPC对话响应"""
-    npc_name: str = Field(..., description="NPC名称")
-    npc_title: str = Field(..., description="NPC职位")
-    message: str = Field(..., description="NPC回复")
-    success: bool = Field(default=True, description="是否成功")
-    timestamp: Optional[datetime] = Field(default_factory=datetime.now, description="时间戳")
-    
-    class Config:
-        json_schema_extra = {
+    model_config = ConfigDict(
+        json_schema_extra={
             "example": {
                 "npc_name": "张三",
-                "npc_title": "Python工程师",
-                "message": "你好!我正在写代码,调试一个多智能体系统的bug。",
-                "success": True
+                "npc_title": "AI工程师",
+                "message": "先把会影响用户数据的故障处理掉。",
+                "success": True,
             }
         }
+    )
+
+    npc_name: str
+    npc_title: str
+    message: str
+    success: bool = True
+    timestamp: datetime = Field(default_factory=datetime.now)
+
 
 class NPCInfo(BaseModel):
-    """NPC信息"""
-    name: str = Field(..., description="NPC名称")
-    title: str = Field(..., description="NPC职位")
-    location: str = Field(..., description="NPC位置")
-    activity: str = Field(..., description="当前活动")
-    available: bool = Field(default=True, description="是否可对话")
+    name: str
+    title: str
+    location: str
+    activity: str
+    available: bool = True
+
 
 class NPCStatusResponse(BaseModel):
-    """NPC状态响应"""
-    dialogues: Dict[str, str] = Field(..., description="NPC当前对话内容")
-    last_update: Optional[datetime] = Field(None, description="上次更新时间")
-    next_update_in: int = Field(..., description="下次更新倒计时(秒)")
-    
-    class Config:
-        json_schema_extra = {
+    model_config = ConfigDict(
+        json_schema_extra={
             "example": {
                 "dialogues": {
-                    "张三": "终于把这个bug修复了,测试通过!",
-                    "李四": "下周的产品评审会需要准备一下资料。",
-                    "王五": "这个界面的配色方案还需要优化一下。"
+                    "张三": "日志终于不再假装一切正常了。",
+                    "李四": "我在整理下一次评审的证据。",
+                    "王五": "这个按钮至少应该看起来愿意被点击。",
                 },
-                "last_update": "2024-01-15T10:30:00",
-                "next_update_in": 25
+                "last_update": "2026-08-07T10:30:00",
+                "next_update_in": 25,
             }
         }
+    )
+
+    dialogues: dict[str, str]
+    last_update: datetime | None = None
+    next_update_in: int = Field(ge=0)
+
 
 class NPCListResponse(BaseModel):
-    """NPC列表响应"""
-    npcs: List[NPCInfo] = Field(..., description="NPC列表")
-    total: int = Field(..., description="NPC总数")
+    npcs: list[NPCInfo]
+    total: int = Field(ge=0)

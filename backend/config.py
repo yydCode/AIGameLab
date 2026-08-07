@@ -19,8 +19,7 @@ class Settings:
     # NPC配置
     NPC_UPDATE_INTERVAL = 30  # NPC状态更新间隔(秒)
     
-    # LLM配置 (从环境变量读取)
-    # HelloAgents框架使用自定义LLM配置,不需要OPENAI_API_KEY
+    # OpenAI-compatible model defaults. Players may override them in-game.
     LLM_MODEL_ID: str = os.getenv("LLM_MODEL_ID", "Qwen/Qwen2.5-72B-Instruct")
     LLM_API_KEY: Optional[str] = os.getenv("LLM_API_KEY")
     LLM_BASE_URL: str = os.getenv("LLM_BASE_URL", "https://api-inference.modelscope.cn/v1/")
@@ -33,9 +32,7 @@ class Settings:
     def validate(cls):
         """验证配置"""
         if not cls.LLM_API_KEY:
-            print("⚠️  警告: 未设置LLM_API_KEY环境变量")
-            print("   请在.env文件中配置LLM_API_KEY")
-            print("   示例: LLM_API_KEY=\"your-api-key\"")
+            print("⚠️  未设置默认模型密钥，客户端将停留在模型配置界面")
             return False
 
         print(f"✅ LLM配置:")

@@ -32,4 +32,6 @@ Thumbs.db
 
 # Local image-generation drafts
 output/imagegen/
+output/visual_qa/
 tmp/imagegen/
+tmp/

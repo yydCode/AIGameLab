@@ -11,6 +11,7 @@
 - 对话驱动 NPC 寻人、移动和 NPC 之间的 AI 协作对话
 - 对话产生策略、承诺、任务和团队规则
 - 事件日志、因果链、延迟后果和游戏日推进
+- 上午、下午、傍晚、深夜四个持久时段，以及同步变化的办公室昼夜氛围
 - 公司资金、用户、收入、产品进度和团队状态模拟
 - NPC 独立目标、精力、压力、工作量、承诺、观察和私有信念
 - 每天按紧迫度调度一名 NPC 进行受约束的自主决策
@@ -23,19 +24,19 @@ LLM 只负责理解、对话和在合法动作中做选择。世界数值由确�
 
 ```text
 AIGameLab/
-├── backend/                         FastAPI、Agent、记忆与世界模拟
+├── backend/                         FastAPI、AI 网关、记忆与世界模拟
 ├── game/                            Godot 4 游戏工程
 ├── docs/                            实现方案与项目图片
 ├── scripts/                         安装和启动脚本
 ├── THIRD_PARTY_ASSETS.md            素材来源与授权注意事项
-└── LICENSE                          CC BY-NC-SA 4.0
+└── LICENSE                          专有商业许可证（All Rights Reserved）
 ```
 
 ## 环境要求
 
 - Python 3.10 或更高版本
-- Godot 4.5 或更高版本
-- 一个 OpenAI 兼容的聊天模型 API；不配置时可以进入游戏，但 AI 对话不可用
+- Godot 4.7.1（项目配置使用 Godot 4.7 的兼容标识）
+- 一个 OpenAI 兼容的聊天模型 API；未完成配置时游戏会停留在模型设置界面
 
 ## 快速开始
 
@@ -77,7 +78,7 @@ LLM_THINKING_ENABLED=false
 - `WASD` 或方向键：移动
 - `E`：与附近 NPC 交谈
 - `Enter`：发送对话
-- HUD 的“下一天”：推进公司模拟并在后台触发一次 NPC 自主决策
+- HUD 的时段按钮：依次推进上午、下午、傍晚和深夜；跨夜后结算新一天并触发 NPC 自主决策
 
 ## 测试
 
@@ -86,6 +87,12 @@ LLM_THINKING_ENABLED=false
 ```
 
 当前测试覆盖记忆隔离、任务与承诺、规则投票、幂等回调、NPC 行动、14 天自主模拟和 30 天纯规则模拟。
+
+商业化运行时代码门禁：
+
+```powershell
+python scripts/check_commercial_compliance.py --scope code
+```
 
 ## 数据与安全
 
@@ -99,9 +106,13 @@ git status --short
 
 ## 设计文档
 
+- [商业化开发设计总纲](docs/COMMERCIAL_GAME_DEVELOPMENT_PLAN.md)
+- [商业重构行为等价规范](docs/BEHAVIORAL_PARITY_SPEC.md)
+- [AI 技术架构](docs/AI_TECHNICAL_ARCHITECTURE.md)
+- [商业合规矩阵](docs/COMMERCIAL_COMPLIANCE_MATRIX.md)
 - [开放世界因果叙事实现方案](docs/OPEN_WORLD_IMPLEMENTATION_PLAN.md)
 - [第三方素材说明](THIRD_PARTY_ASSETS.md)
 
 ## 来源与许可证
 
-本项目由《Hello-Agents》V1.0.3 第 15 章配套案例继续开发而来，遵循上游项目的 [CC BY-NC-SA 4.0](LICENSE)：使用时需要署名，仅限非商业用途，并以相同许可证共享衍生作品。
+本仓库正在原地执行商业化隔离重构。当前项目自有内容使用[专有商业许可证](LICENSE)，`hello-agents` 运行时依赖和第 15 章提示词已移除，来源不明的原型角色、音频、室内和 UI 素材也已替换或删除。根许可证不覆盖第三方素材、依赖、历史提交或权利人并不拥有的内容；其余原型代码仍需逐文件完成独立重写和权利复核，因此当前版本尚不能仅凭许可证变更直接收费或上架 Steam。实时状态和剩余阻塞以[商业合规矩阵](docs/COMMERCIAL_COMPLIANCE_MATRIX.md)为准。

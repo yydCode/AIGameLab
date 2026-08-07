@@ -2,7 +2,10 @@ extends CanvasLayer
 
 var api_client: Node
 var settings_button: Button
+var gate_overlay: ColorRect
 var modal: PanelContainer
+var close_button: Button
+var configuration_notice: Label
 var thinking_toggle: CheckButton
 var token_hud_toggle: CheckButton
 var response_length: OptionButton
@@ -11,6 +14,7 @@ var base_url_input: LineEdit
 var api_key_input: LineEdit
 var save_button: Button
 var syncing := false
+var configuration_required := true
 
 func _ready() -> void:
 	layer = 12
@@ -29,6 +33,13 @@ func set_api_client(client: Node) -> void:
 	api_client = client
 
 func _build_modal() -> void:
+	gate_overlay = ColorRect.new()
+	gate_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	gate_overlay.color = Color(0.025, 0.035, 0.045, 0.88)
+	gate_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	gate_overlay.visible = false
+	add_child(gate_overlay)
+
 	modal = PanelContainer.new()
 	modal.set_anchors_preset(Control.PRESET_CENTER)
 	modal.position = Vector2(-235, -245)
@@ -60,12 +71,18 @@ func _build_modal() -> void:
 	title.add_theme_font_size_override("font_size", 22)
 	title.add_theme_color_override("font_color", Color("f4d35e"))
 	header.add_child(title)
-	var close_button := Button.new()
+	close_button = Button.new()
 	close_button.text = "×"
 	close_button.tooltip_text = "关闭"
 	close_button.add_theme_font_size_override("font_size", 22)
-	close_button.pressed.connect(func(): modal.visible = false)
+	close_button.pressed.connect(_close_modal)
 	header.add_child(close_button)
+	configuration_notice = Label.new()
+	configuration_notice.text = "需要连接大模型后才能开始游戏"
+	configuration_notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	configuration_notice.add_theme_color_override("font_color", Color("ffcb77"))
+	configuration_notice.add_theme_font_size_override("font_size", 15)
+	content.add_child(configuration_notice)
 
 	thinking_toggle = _make_toggle(content, "深入思考（回复会更慢）")
 	response_length = OptionButton.new()
@@ -134,9 +151,22 @@ func _make_input_row(parent: VBoxContainer, text: String, placeholder: String) -
 	return input
 
 func _toggle_modal() -> void:
-	modal.visible = not modal.visible
+	modal.visible = true if configuration_required else not modal.visible
 	if modal.visible and api_client:
 		api_client.get_runtime_settings()
+
+func _close_modal() -> void:
+	if not configuration_required:
+		modal.visible = false
+
+func set_configuration_required(required: bool) -> void:
+	configuration_required = required
+	gate_overlay.visible = required
+	configuration_notice.visible = required
+	close_button.disabled = required
+	settings_button.disabled = required
+	if required:
+		modal.visible = true
 
 func update_settings(settings: Dictionary) -> void:
 	syncing = true
@@ -146,6 +176,7 @@ func update_settings(settings: Dictionary) -> void:
 	base_url_input.text = str(settings.get("base_url", ""))
 	api_key_input.text = ""
 	api_key_input.placeholder_text = "已配置，留空则保持不变" if settings.get("has_api_key", false) else "请输入访问密钥"
+	set_configuration_required(not bool(settings.get("configured", false)))
 	var wanted = int(settings.get("max_tokens", 256))
 	for index in response_length.item_count:
 		if response_length.get_item_id(index) == wanted:
@@ -164,4 +195,5 @@ func _save() -> void:
 		"base_url": base_url_input.text.strip_edges(),
 		"api_key": api_key_input.text.strip_edges(),
 	})
-	modal.visible = false
+	if not configuration_required:
+		modal.visible = false

@@ -7,7 +7,17 @@ $envExample = Join-Path $repoRoot "backend\.env.example"
 $envFile = Join-Path $repoRoot "backend\.env"
 
 if (-not (Test-Path -LiteralPath $pythonPath)) {
-    py -3 -m venv $venvPath
+    $pyLauncher = Get-Command py -ErrorAction SilentlyContinue
+    if ($pyLauncher) {
+        & $pyLauncher.Source -3 -m venv $venvPath
+    }
+    else {
+        $pythonCommand = Get-Command python -ErrorAction SilentlyContinue
+        if (-not $pythonCommand) {
+            throw "Python 3 was not found. Install Python 3.10+ and run setup again."
+        }
+        & $pythonCommand.Source -m venv $venvPath
+    }
 }
 
 & $pythonPath -m pip install --upgrade pip

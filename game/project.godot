@@ -8,11 +8,15 @@
 
 config_version=5
 
+[animation]
+
+compatibility/default_parent_skeleton_in_mesh_instance_3d=true
+
 [application]
 
 config/name="万物AI模拟器：创业公司"
 run/main_scene="res://scenes/main.tscn"
-config/features=PackedStringArray("4.5", "Mobile")
+config/features=PackedStringArray("4.7", "Mobile")
 config/icon="res://icon.svg"
 
 [autoload]
@@ -25,6 +29,10 @@ APIClient="*res://scripts/api_client.gd"
 window/size/viewport_width=1280
 window/size/viewport_height=720
 window/size/mode=3
+
+[editor_plugins]
+
+enabled=PackedStringArray("res://addons/godot_mcp/plugin.cfg")
 
 [input]
 

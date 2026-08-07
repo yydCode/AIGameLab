@@ -14,6 +14,7 @@ from models import (
     NPCStatusResponse, NPCListResponse, NPCInfo
 )
 from agents import get_npc_manager
+from llm_gateway import ModelConfigurationRequired
 from state_manager import get_state_manager
 
 # 生命周期管理
@@ -55,7 +56,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title=settings.API_TITLE,
     version=settings.API_VERSION,
-    description="赛博小镇 - 基于HelloAgents的AI NPC对话系统",
+    description="创业团队模拟 - 规则裁决与大模型角色协作系统",
     lifespan=lifespan
 )
 
@@ -77,7 +78,7 @@ chat_generation_lock = asyncio.Lock()
 async def async_chat_events(
     npc_mgr, npc_name: str, message: str, player_id: str = "player"
 ):
-    """Bridge the framework's blocking token iterator into the async server."""
+    """Bridge the blocking model token iterator into the async server."""
     loop = asyncio.get_running_loop()
     events: asyncio.Queue = asyncio.Queue()
 
@@ -117,6 +118,13 @@ def get_managers():
     if state_manager is None:
         state_manager = get_state_manager()
     return npc_manager, state_manager
+
+
+def require_player_model(npc_mgr, player_id: str) -> None:
+    try:
+        npc_mgr.require_model(player_id)
+    except ModelConfigurationRequired as exc:
+        raise HTTPException(status_code=428, detail=str(exc)) from exc
 
 # ==================== API路由 ====================
 
@@ -162,12 +170,10 @@ async def chat_with_npc(request: ChatRequest):
             detail=f"NPC '{request.npc_name}' 不存在"
         )
     
+    require_player_model(npc_mgr, request.player_id)
     try:
         # 调用NPC Agent处理对话
         async with chat_generation_lock:
-            npc_mgr.record_gameplay_interaction(
-                request.npc_name, request.message, request.player_id
-            )
             response_text = await asyncio.to_thread(
                 npc_mgr.chat, request.npc_name, request.message, request.player_id
             )
@@ -195,11 +201,10 @@ async def stream_chat_with_npc(request: ChatRequest):
             status_code=404,
             detail=f"NPC '{request.npc_name}' 不存在"
         )
+    require_player_model(npc_mgr, request.player_id)
 
     async def event_stream():
-        game_state = npc_mgr.record_gameplay_interaction(
-            request.npc_name, request.message, request.player_id
-        )
+        game_state = npc_mgr.get_game_state(request.player_id)
         npc_action = npc_mgr.create_dialogue_action(
             request.npc_name, request.message, request.player_id
         )
@@ -274,10 +279,13 @@ async def websocket_chat(websocket: WebSocket):
         if not npc_mgr.get_npc_info(request.npc_name):
             await websocket.send_json({"type": "error", "message": "NPC不存在"})
             return
+        try:
+            npc_mgr.require_model(request.player_id)
+        except ModelConfigurationRequired as exc:
+            await websocket.send_json({"type": "error", "message": str(exc)})
+            return
 
-        game_state = npc_mgr.record_gameplay_interaction(
-            request.npc_name, request.message, request.player_id
-        )
+        game_state = npc_mgr.get_game_state(request.player_id)
         npc_action = npc_mgr.create_dialogue_action(
             request.npc_name, request.message, request.player_id
         )
@@ -366,8 +374,22 @@ async def advance_world_day(request: dict, background_tasks: BackgroundTasks):
     """Advance immediately, then let one NPC decide without blocking the HUD."""
     player_id = str(request.get("player_id", "player"))
     npc_mgr, _ = get_managers()
+    require_player_model(npc_mgr, player_id)
     state = await asyncio.to_thread(npc_mgr.advance_world_day, player_id)
     background_tasks.add_task(npc_mgr.run_autonomous_day, player_id, int(state["day"]))
+    return state
+
+
+@app.post("/world/time/advance")
+async def advance_world_time(request: dict, background_tasks: BackgroundTasks):
+    """Advance one day period and run daily autonomy after crossing midnight."""
+    player_id = str(request.get("player_id", "player"))
+    npc_mgr, _ = get_managers()
+    require_player_model(npc_mgr, player_id)
+    before = await asyncio.to_thread(npc_mgr.get_world_state, player_id)
+    state = await asyncio.to_thread(npc_mgr.advance_world_time, player_id)
+    if int(state["day"]) > int(before["day"]):
+        background_tasks.add_task(npc_mgr.run_autonomous_day, player_id, int(state["day"]))
     return state
 
 @app.get("/usage")
@@ -375,6 +397,30 @@ async def get_token_usage(player_id: str = "player"):
     """Return provider-reported daily and cumulative token usage."""
     npc_mgr, _ = get_managers()
     return npc_mgr.get_token_usage(player_id)
+
+
+@app.get("/saves")
+async def list_save_slots():
+    npc_mgr, _ = get_managers()
+    return {"slots": npc_mgr.list_save_slots()}
+
+
+@app.post("/saves/{slot}")
+async def save_game(slot: str, request: dict):
+    npc_mgr, _ = get_managers()
+    try:
+        return npc_mgr.save_game(slot, str(request.get("label", "")))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/saves/{slot}/load")
+async def load_game(slot: str):
+    npc_mgr, _ = get_managers()
+    try:
+        return npc_mgr.load_game(slot)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 @app.get("/settings")
 async def get_runtime_settings(player_id: str = "player"):
@@ -417,6 +463,7 @@ async def complete_action(action_id: int, player_id: str = "player"):
 async def collaborate_action(action_id: int, player_id: str = "player"):
     """Run the arrival meeting through the visitor and host NPC agents."""
     npc_mgr, _ = get_managers()
+    require_player_model(npc_mgr, player_id)
     try:
         async with chat_generation_lock:
             return await asyncio.to_thread(

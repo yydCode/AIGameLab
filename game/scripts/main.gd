@@ -5,6 +5,7 @@ extends Node2D
 @onready var npc_zhang: Node2D = $NPCs/NPC_Zhang
 @onready var npc_li: Node2D = $NPCs/NPC_Li
 @onready var npc_wang: Node2D = $NPCs/NPC_Wang
+@onready var background_music: AudioStreamPlayer = $BackgroundMusic
 
 # API客户端
 var api_client: Node = null
@@ -12,10 +13,15 @@ const GameHUD = preload("res://scripts/game_hud.gd")
 const TokenHUD = preload("res://scripts/token_hud.gd")
 const SettingsHUD = preload("res://scripts/settings_hud.gd")
 const WorldHUD = preload("res://scripts/world_hud.gd")
+const DayNightController = preload("res://scripts/day_night_controller.gd")
+const FirstDayBriefingHUD = preload("res://scripts/first_day_briefing_hud.gd")
 var game_hud: CanvasLayer
 var token_hud: CanvasLayer
 var settings_hud: CanvasLayer
 var world_hud: CanvasLayer
+var day_night_controller: CanvasLayer
+var first_day_briefing_hud: CanvasLayer
+var model_configured := false
 
 # NPC状态更新计时器
 var status_update_timer: float = 0.0
@@ -24,14 +30,22 @@ const ACTION_UPDATE_INTERVAL := 4.0
 
 func _ready():
 	print("[INFO] 主场景初始化")
+	if background_music.stream is AudioStreamMP3:
+		background_music.stream.loop = true
+	day_night_controller = DayNightController.new()
+	add_child(day_night_controller)
 	game_hud = GameHUD.new()
 	add_child(game_hud)
 	token_hud = TokenHUD.new()
 	add_child(token_hud)
 	settings_hud = SettingsHUD.new()
 	add_child(settings_hud)
+	_set_model_gate(true)
 	world_hud = WorldHUD.new()
 	add_child(world_hud)
+	first_day_briefing_hud = FirstDayBriefingHUD.new()
+	first_day_briefing_hud.dialogue_requested.connect(_start_guided_dialogue)
+	add_child(first_day_briefing_hud)
 	
 	# 获取API客户端
 	api_client = get_node_or_null("/root/APIClient")
@@ -102,12 +116,39 @@ func _on_token_usage_received(usage: Dictionary):
 func _on_runtime_settings_received(settings: Dictionary):
 	if settings_hud and settings_hud.has_method("update_settings"):
 		settings_hud.update_settings(settings)
+	model_configured = bool(settings.get("configured", false))
+	_set_model_gate(not model_configured)
+	if first_day_briefing_hud:
+		first_day_briefing_hud.set_model_ready(model_configured)
 	if token_hud:
 		token_hud.visible = bool(settings.get("token_hud_visible", true))
 
+func _set_model_gate(required: bool) -> void:
+	if settings_hud and settings_hud.has_method("set_configuration_required"):
+		settings_hud.set_configuration_required(required)
+	var player := get_tree().get_first_node_in_group("player")
+	if player and player.has_method("set_interacting"):
+		player.set_interacting(required)
+
 func _on_world_state_received(state: Dictionary):
+	if day_night_controller and day_night_controller.has_method("update_time"):
+		day_night_controller.update_time(state.get("time", {}))
 	if world_hud:
 		world_hud.update_world_state(state)
+	if first_day_briefing_hud:
+		first_day_briefing_hud.update_world_state(state)
+	if npc_li and npc_li.has_method("set_guidance_active"):
+		npc_li.set_guidance_active(
+			model_configured
+			and int(state.get("day", 0)) == 1
+			and state.get("active_strategy", null) == null
+		)
+
+func _start_guided_dialogue(npc_name: String) -> void:
+	for dialogue_system in get_tree().get_nodes_in_group("dialogue_system"):
+		if dialogue_system.has_method("start_dialogue"):
+			dialogue_system.start_dialogue(npc_name)
+			return
 
 func _on_world_events_received(events: Array):
 	if world_hud:

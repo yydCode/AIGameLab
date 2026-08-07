@@ -1,8 +1,11 @@
 # 玩家控制脚本
 extends CharacterBody2D
 
+const CharacterAnimationFactoryScript = preload("res://scripts/character_animation_factory.gd")
+
 # 移动速度
 @export var speed: float = 200.0
+@export var character_texture: Texture2D
 
 # 当前可交互的NPC
 var nearby_npc: Node = null
@@ -21,9 +24,11 @@ var is_interacting: bool = false
 # 走路音效状态 ⭐ 
 var is_playing_running_sound: bool = false
 
-func _ready():
+func _ready() -> void:
 	# 添加到player组 (重要!NPC需要通过这个组来识别玩家)
 	add_to_group("player")
+	if character_texture != null:
+		animated_sprite.sprite_frames = CharacterAnimationFactoryScript.create_frames(character_texture)
 
 	# 获取音效节点 (可选,如果不存在也不会报错) ⭐ 
 	interact_sound = get_node_or_null("InteractSound")
@@ -35,6 +40,7 @@ func _ready():
 		print("[WARN] 玩家没有InteractSound节点,交互音效已禁用")
 
 	if running_sound:
+		running_sound.finished.connect(_on_running_sound_finished)
 		print("[INFO] 玩家走路音效已启用")
 	else:
 		print("[WARN] 玩家没有RunningSound节点,走路音效已禁用")
@@ -171,7 +177,7 @@ func set_interacting(interacting: bool):
 		print("[INFO] 🔓 玩家退出交互状态,移动已启用")
 
 # ⭐ 更新走路音效
-func update_running_sound(direction: Vector2):
+func update_running_sound(direction: Vector2) -> void:
 	"""更新走路音效"""
 	if running_sound == null:
 		return
@@ -180,17 +186,19 @@ func update_running_sound(direction: Vector2):
 	if direction.length() > 0:
 		# 如果音效还没播放,开始播放
 		if not is_playing_running_sound:
+			running_sound.pitch_scale = randf_range(0.94, 1.06)
 			running_sound.play()
 			is_playing_running_sound = true
-			print("[INFO] 🎵 开始播放走路音效")
 	else:
 		# 如果停止移动,停止音效
 		stop_running_sound()
 
 # ⭐ 停止走路音效
-func stop_running_sound():
+func stop_running_sound() -> void:
 	"""停止走路音效"""
 	if running_sound and is_playing_running_sound:
 		running_sound.stop()
 		is_playing_running_sound = false
-		print("[INFO] 🔇 停止走路音效")
+
+func _on_running_sound_finished() -> void:
+	is_playing_running_sound = false

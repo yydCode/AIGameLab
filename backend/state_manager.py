@@ -93,7 +93,7 @@ class NPCStateManager:
             
             # Ambient NPC status is local preset text. Do not spend an LLM
             # request that could delay an active player conversation.
-            new_dialogues = self.batch_generator._get_preset_dialogues()
+            new_dialogues = self.batch_generator.get_ambient_dialogues()
             
             # 更新状态
             self.current_dialogues = new_dialogues

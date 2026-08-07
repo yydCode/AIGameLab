@@ -1,6 +1,8 @@
 # NPC脚本
 extends CharacterBody2D  # ⭐ 改为CharacterBody2D
 
+const CharacterAnimationFactoryScript = preload("res://scripts/character_animation_factory.gd")
+
 signal command_action_completed(action_id: int)
 signal command_collaboration_requested(action_id: int, visitor_name: String, target_name: String)
 
@@ -9,7 +11,7 @@ signal command_collaboration_requested(action_id: int, visitor_name: String, tar
 @export var npc_title: String = "Python工程师"
 
 # NPC外观配置
-@export var sprite_frames: SpriteFrames = null  # 自定义精灵帧资源
+@export var character_texture: Texture2D
 
 # NPC移动配置 ⭐ 
 @export var move_speed: float = 50.0  # 移动速度
@@ -45,8 +47,9 @@ var command_target: Node2D = null
 var command_route: Array[Vector2] = []
 var command_collaborating := false
 var activity_phase := 0.0
+var guidance_active := false
 
-func _ready():
+func _ready() -> void:
 	# 添加到npcs组 ⭐ 
 	add_to_group("npcs")
 
@@ -77,9 +80,9 @@ func _ready():
 	else:
 		print("[WARN] NPC没有InteractionHint节点,交互提示已禁用: ", npc_name)
 
-	# 设置自定义精灵帧 (如果有)
-	if sprite_frames != null:
-		animated_sprite.sprite_frames = sprite_frames
+	# 从许可清晰的角色图集构建统一动画。
+	if character_texture != null:
+		animated_sprite.sprite_frames = CharacterAnimationFactoryScript.create_frames(character_texture)
 		print("[INFO] NPC使用自定义精灵: ", npc_name)
 
 	# 播放默认动画
@@ -154,11 +157,23 @@ func get_npc_name() -> String:
 func get_npc_title() -> String:
 	return npc_title
 
+func set_guidance_active(active: bool) -> void:
+	guidance_active = active
+	if not guidance_active:
+		modulate = Color.WHITE
+
+func _update_guidance_visual() -> void:
+	if not guidance_active:
+		return
+	var pulse := 0.82 + sin(activity_phase * 3.0) * 0.18
+	modulate = Color(1.0, 0.94, 0.7, pulse)
+
 # ⭐ 物理更新 - 处理移动
 func _physics_process(delta: float):
 	"""物理更新 - 处理移动"""
 	activity_phase = fmod(activity_phase + delta, TAU)
 	z_index = clampi(roundi(global_position.y), 0, 1000)
+	_update_guidance_visual()
 	queue_redraw()
 	# A player can remain inside an NPC's interaction area while issuing an
 	# instruction. The command must take precedence so proximity cannot freeze it.

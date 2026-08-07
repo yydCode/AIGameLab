@@ -498,6 +498,16 @@ func advance_world_day() -> void:
 	if http_world_advance.request(url, ["Content-Type: application/json"], HTTPClient.METHOD_POST, payload) != OK:
 		world_request_failed.emit("时间推进请求未能发出")
 
+func advance_world_time() -> void:
+	if http_world_advance.get_http_client_status() != HTTPClient.STATUS_DISCONNECTED:
+		return
+	var url = Config.API_BASE_URL + "/world/time/advance"
+	var payload = JSON.stringify({"player_id": Config.PLAYER_ID})
+	if http_world_advance.request(
+		url, ["Content-Type: application/json"], HTTPClient.METHOD_POST, payload
+	) != OK:
+		world_request_failed.emit("时段推进请求未能发出")
+
 func _on_world_request_completed(_result: int, response_code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
 	_emit_world_state_response(response_code, body)
 
