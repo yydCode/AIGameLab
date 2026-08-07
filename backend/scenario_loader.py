@@ -7,11 +7,13 @@ import json
 from pathlib import Path
 from typing import Dict
 
+from game_time import normalize_time_slot
+
 
 REQUIRED_COMPANY_FIELDS = {
     "name", "status", "cash", "monthly_burn", "users", "revenue",
     "reputation", "product_stage", "project_progress",
-    "direction_confidence", "technical_debt", "team_morale",
+    "direction_confidence", "technical_debt", "team_morale", "retention",
 }
 
 
@@ -101,6 +103,7 @@ def initial_world_state(scenario: Dict, player_id: str) -> Dict:
         "title": scenario["title"],
         "initial_goal": scenario["initial_goal"],
         "day": int(scenario["day"]),
+        "time_slot": normalize_time_slot(scenario.get("time_slot")),
         "company": copy.deepcopy(scenario["company"]),
         "npcs": copy.deepcopy(scenario["npcs"]),
         "npc_states": build_npc_states(scenario),

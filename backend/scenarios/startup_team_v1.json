@@ -15,7 +15,8 @@
     "project_progress": 0,
     "direction_confidence": 45,
     "technical_debt": 10,
-    "team_morale": 70
+    "team_morale": 70,
+    "retention": 48
   },
   "npcs": {
     "张三": {

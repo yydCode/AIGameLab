@@ -5,10 +5,12 @@ from __future__ import annotations
 import copy
 from typing import Dict
 
+from game_time import normalize_time_slot, public_time_state
+
 
 BOUNDED_COMPANY_FIELDS = {
     "reputation", "project_progress", "direction_confidence",
-    "technical_debt", "team_morale",
+    "technical_debt", "team_morale", "retention",
 }
 BOUNDED_NPC_FIELDS = {"energy", "stress", "workload"}
 
@@ -22,6 +24,7 @@ def apply_event(current_state: Dict, event: Dict) -> Dict:
 
     if event_type == "day_advanced":
         state["day"] = int(payload["day"])
+        state["time_slot"] = "morning"
         daily_burn = round(float(company["monthly_burn"]) / 30.0)
         company["cash"] = int(company["cash"] - daily_burn)
         for npc_name, npc in state["npc_states"].items():
@@ -47,6 +50,9 @@ def apply_event(current_state: Dict, event: Dict) -> Dict:
                     npc["stress"] += 4
                     _change_relationship(state, npc_name, "player", trust=-2, conflict=2)
         changes.append(f"支付当日运营成本 {daily_burn} 元")
+    elif event_type == "time_advanced":
+        state["time_slot"] = normalize_time_slot(payload.get("time_slot"))
+        changes.append(payload["summary"])
     elif event_type == "strategy_decided":
         state["active_strategy"] = payload["strategy"]
         changes.append(payload["summary"])
@@ -88,7 +94,24 @@ def apply_event(current_state: Dict, event: Dict) -> Dict:
                             state, completed_task["owner"], "player", trust=3, respect=2
                         )
         changes.append(payload["summary"])
-    elif event_type == "customer_feedback_received":
+    elif event_type in {"customer_feedback_received", "launch_support_cost"}:
+        _apply_effects(company, payload.get("effects", {}))
+        changes.append(payload["summary"])
+    elif event_type == "npc_strategy_reaction":
+        npc = state["npc_states"].get(event["actor"])
+        if npc:
+            for key, value in payload.get("npc_effects", {}).items():
+                if key in BOUNDED_NPC_FIELDS:
+                    npc[key] += value
+            relationship_effects = payload.get("relationship_effects", {})
+            _change_relationship(
+                state,
+                event["actor"],
+                "player",
+                trust=relationship_effects.get("trust", 0),
+                respect=relationship_effects.get("respect", 0),
+                conflict=relationship_effects.get("conflict", 0),
+            )
         _apply_effects(company, payload.get("effects", {}))
         changes.append(payload["summary"])
     elif event_type == "npc_meeting_completed":
@@ -288,6 +311,8 @@ def _record_observations(state: Dict, event: Dict) -> None:
 
 def public_world_state(state: Dict, event_count: int) -> Dict:
     result = copy.deepcopy(state)
+    result["time_slot"] = normalize_time_slot(result.get("time_slot"))
+    result["time"] = public_time_state(result["time_slot"])
     company = result["company"]
     monthly_burn = max(1.0, float(company["monthly_burn"]))
     company["runway_months"] = round(max(0.0, float(company["cash"])) / monthly_burn, 1)

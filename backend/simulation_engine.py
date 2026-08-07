@@ -7,6 +7,12 @@ from pathlib import Path
 from typing import Dict, List
 
 from event_store import EventStore
+from game_time import (
+    TIME_SLOT_DETAILS,
+    TIME_STORY_HINTS,
+    next_time_slot,
+    normalize_time_slot,
+)
 from intent_interpreter import (
     POLICY_TEMPLATES,
     interpret_policy_dialogue,
@@ -39,7 +45,12 @@ class WorldSimulation:
         if state["company"].get("name") != scenario_company_name:
             state["company"]["name"] = scenario_company_name
             changed = True
+        for key, default in (("retention", 48),):
+            if key not in state["company"]:
+                state["company"][key] = default
+                changed = True
         for key, default in (
+            ("time_slot", "morning"),
             ("policies", []),
             ("pending_policies", []),
             ("latest_autonomous_decision", None),
@@ -71,10 +82,13 @@ class WorldSimulation:
         state = self._ensure(player_id)
         company = state["company"]
         npc = state["npc_states"][npc_name]
+        time_slot = normalize_time_slot(state.get("time_slot"))
+        time_details = TIME_SLOT_DETAILS[time_slot]
         runway = round(max(0.0, float(company["cash"])) / max(1.0, float(company["monthly_burn"])), 1)
         lines = [
             "【当前创业世界状态（权威事实）】",
-            f"- 第 {state['day']} 天，公司状态：{company['status']}",
+            f"- 第 {state['day']} 天，{time_details['label']} {time_details['hour']:02d}:00，公司状态：{company['status']}",
+            f"- 时段语境：{TIME_STORY_HINTS[time_slot]}",
             f"- 现金：{int(company['cash'])} 元，预计可维持 {runway} 个月",
             f"- 产品：{company['product_stage']}，项目进度 {int(company['project_progress'])}%",
             f"- 用户：{company['users']}，收入：{int(company['revenue'])} 元",
@@ -194,7 +208,16 @@ class WorldSimulation:
         else:
             self._create_task(
                 player_id, "fast-prototype", "完成快速原型", "张三", 2,
-                {"project_progress": 38, "technical_debt": 12, "direction_confidence": -6, "product_stage": "prototype"},
+                {
+                    "project_progress": 38,
+                    "technical_debt": 12,
+                    "direction_confidence": -6,
+                    "product_stage": "prototype",
+                    "users": 80,
+                    "revenue": 1200,
+                    "reputation": 2,
+                    "retention": -6,
+                },
                 decision["id"],
             )
 
@@ -312,7 +335,11 @@ class WorldSimulation:
         next_day = int(state["day"]) + 1
         day_event = self._commit(
             player_id, "day_advanced", "system", ["公司"],
-            {"day": next_day, "summary": f"进入创业第 {next_day} 天"},
+            {
+                "day": next_day,
+                "time_slot": "morning",
+                "summary": f"晨光照进办公室，进入创业第 {next_day} 天",
+            },
             tick_override=next_day,
         )
         self._apply_daily_policy_effects(player_id, next_day)
@@ -326,6 +353,32 @@ class WorldSimulation:
             if effect["event_type"] == "task_completed":
                 self._after_task_completed(player_id, event)
         self._derive_company_status(player_id, day_event["id"])
+        return self.get_state(player_id)
+
+    def advance_time(self, player_id: str) -> Dict:
+        state = self._ensure(player_id)
+        if state["company"]["status"] == "failed":
+            return self.get_state(player_id)
+        next_slot, crosses_day = next_time_slot(state.get("time_slot"))
+        if crosses_day:
+            return self.advance_day(player_id)
+        details = TIME_SLOT_DETAILS[next_slot]
+        summaries = {
+            "afternoon": "午后的键盘声和会议提醒填满了办公室",
+            "evening": "窗外暗了下来，办公室的灯陆续亮起",
+            "night": "夜已经很深，仍亮着的屏幕显得格外醒目",
+        }
+        self._commit(
+            player_id,
+            "time_advanced",
+            "system",
+            ["公司", "团队"],
+            {
+                "time_slot": next_slot,
+                "hour": details["hour"],
+                "summary": summaries[next_slot],
+            },
+        )
         return self.get_state(player_id)
 
     def apply_autonomous_decision(
@@ -509,27 +562,96 @@ class WorldSimulation:
     def _after_task_completed(self, player_id: str, event: Dict) -> None:
         task_kind = event["payload"].get("task_kind")
         if task_kind == "user-research":
+            state = self._ensure(player_id)
             self._create_task(
                 player_id, "validated-prototype", "制作已验证方向的原型", "张三", 3,
                 {"project_progress": 35, "technical_debt": 4, "product_stage": "prototype", "cash": -9000},
                 event["id"],
+            )
+            self._schedule_strategy_reaction(
+                player_id, int(state["day"]) + 1, "李四", "research_first",
+                "李四把访谈纪要摊满白板：三个听起来很酷的需求，原来没人真想用。",
+                {"stress": -4, "workload": 2}, {"trust": 3, "respect": 2}, event["id"],
             )
         elif task_kind in {"fast-prototype", "validated-prototype"}:
             state = self._ensure(player_id)
             confidence = int(state["company"]["direction_confidence"])
             roll = self._stable_roll(player_id, event["id"])
             positive = roll < confidence
-            effects = (
-                {"users": 120, "revenue": 3000, "reputation": 7, "team_morale": 4}
-                if positive else
-                {"users": 15, "reputation": -6, "team_morale": -7, "technical_debt": 4}
-            )
-            summary = "首批用户反馈积极，产品开始获得增长" if positive else "首批用户反馈较差，团队需要返工"
+            strategy = "fast_launch" if task_kind == "fast-prototype" else "research_first"
+            if strategy == "fast_launch":
+                effects = (
+                    {"users": 130, "revenue": 4000, "reputation": 5, "team_morale": 2, "retention": -3}
+                    if positive else
+                    {"users": 20, "revenue": 500, "reputation": -4, "team_morale": -6, "technical_debt": 4, "retention": -9}
+                )
+                summary = (
+                    "首批用户蜂拥而入，数据很好看；但他们停留得比预想短。"
+                    if positive else "首批用户没有留下来，团队发现赶出来的流程并不可靠。"
+                )
+            else:
+                effects = (
+                    {"users": 90, "revenue": 2800, "reputation": 6, "team_morale": 3, "retention": 17}
+                    if positive else
+                    {"users": 28, "revenue": 1000, "reputation": 1, "team_morale": -1, "retention": 9}
+                )
+                summary = (
+                    "产品增长不算爆炸，但访谈中验证的核心流程让用户愿意留下。"
+                    if positive else "首批反馈并不热烈，但调研结论避免了大规模返工，用户留存仍在改善。"
+                )
             self.events.schedule(
                 player_id, int(state["day"]) + 2, "customer_feedback_received", "市场", ["团队"],
-                {"outcome": "positive" if positive else "negative", "effects": effects, "summary": summary},
+                {
+                    "strategy": strategy,
+                    "outcome": "positive" if positive else "negative",
+                    "effects": effects,
+                    "summary": summary,
+                },
                 event["id"],
             )
+            if task_kind == "fast-prototype":
+                self.events.schedule(
+                    player_id, int(state["day"]) + 4, "launch_support_cost", "客服工单", ["团队"],
+                    {
+                        "strategy": strategy,
+                        "effects": {"cash": -5000, "technical_debt": 8, "team_morale": -5, "retention": -10, "users": -18},
+                        "summary": "快速上线积累的故障和咨询集中出现，团队拿出预算和晚间时间救火。",
+                    },
+                    event["id"],
+                )
+                self._schedule_strategy_reaction(
+                    player_id, int(state["day"]) + 1, "张三", strategy,
+                    "张三盯着临时补丁沉默了几秒：它能跑，但接下来每加一个功能都会更贵。",
+                    {"stress": 6, "workload": 3}, {"trust": -2, "conflict": 3}, event["id"],
+                )
+            else:
+                self._schedule_strategy_reaction(
+                    player_id, int(state["day"]) + 1, "王五", strategy,
+                    "王五把访谈里的卡点贴到原型边上：这次终于不是为了好看而做界面。",
+                    {"stress": -2, "workload": 1}, {"trust": 2, "respect": 2}, event["id"],
+                )
+
+    def _schedule_strategy_reaction(
+        self,
+        player_id: str,
+        due_day: int,
+        npc_name: str,
+        strategy: str,
+        summary: str,
+        npc_effects: Dict,
+        relationship_effects: Dict,
+        cause_event_id: int,
+    ) -> None:
+        self.events.schedule(
+            player_id, due_day, "npc_strategy_reaction", npc_name, ["player", "团队"],
+            {
+                "strategy": strategy,
+                "npc_effects": npc_effects,
+                "relationship_effects": relationship_effects,
+                "summary": summary,
+            },
+            cause_event_id,
+        )
 
     def _derive_company_status(self, player_id: str, cause_event_id: int) -> None:
         state = self._ensure(player_id)
@@ -559,9 +681,11 @@ class WorldSimulation:
         tick_override: int | None = None,
     ) -> Dict:
         state = self._ensure(player_id)
+        event_payload = dict(payload)
+        event_payload.setdefault("time_slot", normalize_time_slot(state.get("time_slot")))
         event = self.events.append(
             player_id, int(tick_override if tick_override is not None else state["day"]),
-            event_type, actor, targets, payload,
+            event_type, actor, targets, event_payload,
             causes=causes or [], visibility=["player", actor, *targets],
             idempotency_key=idempotency_key,
         )

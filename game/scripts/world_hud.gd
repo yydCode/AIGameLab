@@ -14,6 +14,7 @@ var team_modal: PanelContainer
 var team_details: RichTextLabel
 var error_label: Label
 var current_status := "operating"
+var current_time: Dictionary = {}
 
 func _ready() -> void:
 	layer = 9
@@ -68,10 +69,10 @@ func _build_company_panel() -> void:
 	timeline_button.pressed.connect(_open_timeline)
 	header.add_child(timeline_button)
 	advance_button = Button.new()
-	advance_button.text = "下一天"
-	advance_button.tooltip_text = "推进一个游戏日"
-	advance_button.custom_minimum_size = Vector2(72, 32)
-	advance_button.pressed.connect(_advance_day)
+	advance_button.text = "推进"
+	advance_button.tooltip_text = "推进到下一个时段"
+	advance_button.custom_minimum_size = Vector2(64, 32)
+	advance_button.pressed.connect(_advance_time)
 	header.add_child(advance_button)
 
 	company_label = Label.new()
@@ -181,8 +182,13 @@ func _build_team_modal() -> void:
 
 func update_world_state(state: Dictionary) -> void:
 	var company: Dictionary = state.get("company", {})
+	current_time = state.get("time", {})
 	current_status = str(company.get("status", "operating"))
-	day_label.text = "第 %d 天" % int(state.get("day", 1))
+	day_label.text = "第 %d 天 · %s %02d:00" % [
+		int(state.get("day", 1)),
+		current_time.get("label", "上午"),
+		int(current_time.get("hour", 9)),
+	]
 	company_label.text = "%s  ·  %s" % [company.get("name", "创业团队"), _status_text(current_status)]
 	metrics.clear()
 	metrics.append_text("[color=#b7c3cc]可用资金[/color]  %d 元\n" % int(company.get("cash", 0)))
@@ -191,6 +197,7 @@ func update_world_state(state: Dictionary) -> void:
 	metrics.append_text("[color=#b7c3cc]产品阶段[/color]  %s    [color=#b7c3cc]完成度[/color]  %d%%\n" % [_product_stage_text(str(company.get("product_stage", "idea"))), int(company.get("project_progress", 0))])
 	metrics.append_text("[color=#7dc9f2]产品方向把握 %d/100[/color]   [color=#79d279]团队状态 %d/100[/color]\n" % [int(company.get("direction_confidence", 0)), int(company.get("team_morale", 0))])
 	metrics.append_text("[color=#ffb86c]技术维护压力 %d/100[/color]\n\n" % int(company.get("technical_debt", 0)))
+	metrics.append_text("[color=#a8d8a8]用户留存 %d/100[/color]\n" % int(company.get("retention", 0)))
 	var strategy = state.get("active_strategy", null)
 	if strategy != null:
 		metrics.append_text("[color=#f4d35e]当前计划[/color]  %s\n" % _strategy_text(str(strategy)))
@@ -225,7 +232,14 @@ func update_world_state(state: Dictionary) -> void:
 			if task_variant is Dictionary:
 				metrics.append_text("  %s · %s · 第%d天\n" % [task_variant.get("owner", "团队"), task_variant.get("title", "任务"), int(task_variant.get("due_day", 0))])
 	advance_button.disabled = current_status == "failed"
-	advance_button.text = "已结束" if current_status == "failed" else "下一天"
+	advance_button.text = (
+		"已结束" if current_status == "failed"
+		else "到%s" % current_time.get("next_label", "下一时段")
+	)
+	advance_button.tooltip_text = (
+		"结束深夜并进入下一天" if bool(current_time.get("crosses_day", false))
+		else "推进到%s" % current_time.get("next_label", "下一时段")
+	)
 	error_label.visible = false
 	_update_team_status(state)
 
@@ -268,8 +282,20 @@ func update_timeline(events: Array) -> void:
 			continue
 		var event: Dictionary = event_variant
 		var payload: Dictionary = event.get("payload", {})
-		timeline_details.append_text("[color=#f4d35e]#%d  第%d天[/color]  [color=#7dc9f2]%s[/color]\n" % [int(event.get("id", 0)), int(event.get("tick", 0)), event.get("actor", "system")])
+		var event_slot := str(payload.get("time_slot", "morning"))
+		timeline_details.append_text(
+			"[color=#f4d35e]#%d  第%d天 · %s[/color]  [color=#7dc9f2]%s[/color]\n"
+			% [
+				int(event.get("id", 0)),
+				int(event.get("tick", 0)),
+				_time_slot_text(event_slot),
+				event.get("actor", "system"),
+			]
+		)
 		timeline_details.append_text("%s\n" % payload.get("summary", event.get("event_type", "事件")))
+		var effects: Dictionary = payload.get("effects", {})
+		if not effects.is_empty():
+			timeline_details.append_text("[color=#b7c3cc]影响：%s[/color]\n" % _effects_text(effects))
 		var causes: Array = event.get("cause_event_ids", [])
 		if not causes.is_empty():
 			timeline_details.append_text("[color=#8796a5]由记录 %s 引起[/color]\n" % ", ".join(causes.map(func(value): return "#" + str(value))))
@@ -279,14 +305,17 @@ func show_error(message: String) -> void:
 	error_label.text = message
 	error_label.visible = true
 	advance_button.disabled = current_status == "failed"
-	advance_button.text = "已结束" if current_status == "failed" else "下一天"
+	advance_button.text = (
+		"已结束" if current_status == "failed"
+		else "到%s" % current_time.get("next_label", "下一时段")
+	)
 
-func _advance_day() -> void:
+func _advance_time() -> void:
 	if not api_client:
 		return
 	advance_button.disabled = true
 	advance_button.text = "推进中"
-	api_client.advance_world_day()
+	api_client.advance_world_time()
 
 func _open_timeline() -> void:
 	team_modal.visible = false
@@ -339,3 +368,29 @@ func _relationship_text(status: String) -> String:
 		"conflicted": return "存在冲突"
 		"distant": return "关系疏远"
 		_: return "正常协作"
+
+func _effects_text(effects: Dictionary) -> String:
+	var labels := {
+		"cash": "资金", "users": "用户", "revenue": "收入", "reputation": "口碑",
+		"project_progress": "进度", "direction_confidence": "方向把握",
+		"technical_debt": "维护压力", "team_morale": "团队状态", "retention": "用户留存",
+	}
+	var parts: Array[String] = []
+	for key_variant in effects:
+		var key := str(key_variant)
+		if not labels.has(key):
+			continue
+		var value = effects[key]
+		if not (value is int or value is float):
+			continue
+		var amount := float(value)
+		var sign := "+" if amount > 0.0 else ""
+		parts.append("%s%s%d" % [labels[key], sign, int(amount)])
+	return "，".join(parts)
+
+func _time_slot_text(slot: String) -> String:
+	match slot:
+		"afternoon": return "下午"
+		"evening": return "傍晚"
+		"night": return "深夜"
+		_: return "上午"

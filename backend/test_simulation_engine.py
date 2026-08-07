@@ -29,6 +29,88 @@ def test_research_strategy_runs_to_delayed_customer_feedback(tmp_path):
     assert feedback["cause_event_ids"]
 
 
+def test_fast_launch_gains_users_then_pays_deterministic_support_cost(tmp_path):
+    simulation = WorldSimulation(SCENARIO, tmp_path / "world.db")
+    state = simulation.record_dialogue(
+        "player", "李四", "我们先尽快上线，快速发布一个能用的版本。", "可以，先把核心流程做出来。"
+    )
+    assert state["active_strategy"] == "fast_launch"
+
+    for _ in range(2):
+        state = simulation.advance_day("player")
+    assert state["day"] == 3
+    assert state["company"]["users"] == 80
+    assert state["company"]["technical_debt"] == 22
+    assert state["company"]["retention"] == 42
+
+    for _ in range(4):
+        state = simulation.advance_day("player")
+    events = simulation.get_events("player", 100)
+    support = next(event for event in events if event["event_type"] == "launch_support_cost")
+    assert support["payload"]["effects"]["cash"] == -5000
+    assert support["cause_event_ids"]
+    assert sum(event["event_type"] == "launch_support_cost" for event in events) == 1
+    assert any(
+        event["event_type"] == "npc_strategy_reaction" and event["actor"] == "张三"
+        for event in events
+    )
+
+
+def test_research_branch_improves_retention_and_team_reactions(tmp_path):
+    simulation = WorldSimulation(SCENARIO, tmp_path / "world.db")
+    simulation.record_dialogue(
+        "player", "李四", "我们先做用户调研，再开始开发吧", "可以，我先组织访谈并整理需求。"
+    )
+    for _ in range(8):
+        state = simulation.advance_day("player")
+
+    events = simulation.get_events("player", 100)
+    feedback = next(event for event in events if event["event_type"] == "customer_feedback_received")
+    assert feedback["payload"]["strategy"] == "research_first"
+    assert feedback["payload"]["effects"]["retention"] > 0
+    assert state["company"]["retention"] > 48
+    reactions = [event for event in events if event["event_type"] == "npc_strategy_reaction"]
+    assert {event["actor"] for event in reactions} >= {"李四", "王五"}
+
+
+def test_time_periods_advance_without_daily_cost_until_morning(tmp_path):
+    simulation = WorldSimulation(SCENARIO, tmp_path / "world.db")
+    state = simulation.get_state("player")
+    assert state["time"] == {
+        "slot": "morning", "label": "上午", "hour": 9, "is_dark": False,
+        "next_slot": "afternoon", "next_label": "下午", "crosses_day": False,
+    }
+
+    for expected_slot in ("afternoon", "evening", "night"):
+        state = simulation.advance_time("player")
+        assert state["day"] == 1
+        assert state["time"]["slot"] == expected_slot
+        assert state["company"]["cash"] == 300000
+
+    state = simulation.advance_time("player")
+    assert state["day"] == 2
+    assert state["time"]["slot"] == "morning"
+    assert state["company"]["cash"] == 297000
+    events = simulation.get_events("player", 20)
+    assert sum(event["event_type"] == "time_advanced" for event in events) == 3
+    assert all("time_slot" in event["payload"] for event in events)
+
+
+def test_dialogue_and_agent_context_include_current_period(tmp_path):
+    simulation = WorldSimulation(SCENARIO, tmp_path / "world.db")
+    for _ in range(3):
+        simulation.advance_time("player")
+    simulation.record_dialogue("player", "张三", "还在忙吗", "这个接口还差最后一点。")
+
+    context = simulation.build_agent_context("player", "张三")
+    assert "深夜 23:00" in context
+    dialogue = next(
+        event for event in simulation.get_events("player", 20)
+        if event["event_type"] == "dialogue_completed"
+    )
+    assert dialogue["payload"]["time_slot"] == "night"
+
+
 def test_rejected_strategy_does_not_create_a_task(tmp_path):
     simulation = WorldSimulation(SCENARIO, tmp_path / "world.db")
     state = simulation.record_dialogue(
@@ -61,6 +143,7 @@ def test_existing_world_is_migrated_without_resetting_progress(tmp_path):
     state.pop("latest_autonomous_decision")
     state.pop("npc_states")
     state.pop("relationships")
+    state.pop("time_slot")
     simulation.events.save_state("player", state)
 
     migrated = simulation.get_state("player")
@@ -69,6 +152,7 @@ def test_existing_world_is_migrated_without_resetting_progress(tmp_path):
     assert migrated["policies"] == []
     assert migrated["pending_policies"] == []
     assert migrated["latest_autonomous_decision"] is None
+    assert migrated["time"]["slot"] == "morning"
     assert set(migrated["team_status"]) == {"张三", "李四", "王五"}
 
 
